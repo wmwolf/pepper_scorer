@@ -128,7 +128,7 @@ export function startPractice(): void {
     const others = was !== null && was.seat !== s.me;
     const asksMe = myDecision(s) !== null && !onlyMove(s);
     Object.assign(screen, {
-      talk: { ...NOTHING }, hint: null, notice: null, report: null, holding: s.hand.tricks.length > before,
+      talk: { ...NOTHING }, hint: null, notice: null, report: screen.report === 'menu' ? 'menu' : null, holding: s.hand.tricks.length > before,
       settling: others && (was.kind === 'trump' || (was.kind === 'bid' && asksMe)), moved: was?.seat ?? null,
     });
     carryOn();
@@ -229,6 +229,7 @@ export function startPractice(): void {
     switch (what) {
       case 'skip': pending?.(); return;
       case 'card': if (!screen.holding && !screen.confirmingNew) tapCard(Number(arg)); return;
+      case 'more': screen.report = screen.report ? null : 'menu'; draw(); return;
       case 'report': void copyReport(); return;
       case 'next': dealNext(s); Object.assign(screen, { peeked: false, report: null, review: null }); carryOn(); return;
       case 'review': case 'step':
@@ -274,9 +275,20 @@ export function startPractice(): void {
     else if (kind === 'refused' && what === 'refused') mine({ kind, choice: arg === 'fold' || arg === 'ask' ? arg : 'play' });
   };
 
+  const closeMenu = (redraw = true) => {
+    if (!screen.report || root.hidden) return;
+    screen.report = null;
+    if (redraw) draw();
+  };
+  document.addEventListener('click', e => {
+    // Taps on the game's own buttons are dealt with below, and may have replaced what was tapped.
+    if (e.target instanceof Element && e.target.isConnected && !e.target.closest('.pt-more, [data-do]')) closeMenu();
+  });
+  document.addEventListener('keydown', e => { if (e.key === 'Escape') closeMenu(); });
   root.addEventListener('click', e => {
     const el = e.target instanceof Element ? e.target.closest<HTMLElement>('[data-do]') : null;
     if (!el) return;
+    if (!el.closest('.pt-more')) closeMenu(el.dataset.do !== 'auto-hints'); // redrawing would lose the checkbox's change
     if (el.dataset.do === 'auto-hints') return; // handled as a change
     press(el.dataset.do!, el.dataset.arg ?? '');
   });

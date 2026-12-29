@@ -37,8 +37,8 @@ export interface Screen {
   peeked: boolean;
   /** The finished hand's review, once there is one. */
   review: Review | null;
-  /** "This looks wrong" was tapped: copied, or the text to copy by hand if the browser wouldn't. */
-  report: 'copied' | { text: string } | null;
+  /** The "..." menu is open, or "This looks wrong" was tapped in it: copied, or the text to copy by hand if the browser wouldn't. */
+  report: 'menu' | 'copied' | { text: string } | null;
   /** What the last draw changed, for effects that play once: a trick picked up, or a hand finished. */
   just: 'trick' | 'hand' | null;
   /** The seat that has just acted, so what it said can catch the eye. */
@@ -385,13 +385,15 @@ function panelHtml(s: Session, screen: Screen): string {
     : `<p class="pt-sub">${exchangeNote(s)}</p>`}`;
 }
 
-function reportHtml(screen: Screen): string {
-  if (screen.report === 'copied') return '<p class="pt-foot" role="status">Copied. Paste it into a message and say what looked wrong.</p>';
-  if (screen.report) {
-    return `<div class="pt-report"><label for="pt-report">Copy this, and say what looked wrong:</label>
-      <textarea id="pt-report" readonly rows="5">${esc(screen.report.text)}</textarea></div>`;
-  }
-  return '<div class="pt-foot"><button type="button" class="pt-link" data-do="report">This looks wrong</button></div>';
+/** The "..." in the corner of the panel. What it opens floats over the page, so nothing moves. */
+function moreHtml({ report }: Screen): string {
+  const inside = report === null ? ''
+    : report === 'menu' ? '<button type="button" class="pt-link" data-do="report">This looks wrong</button>'
+      : report === 'copied' ? '<p role="status">Copied. Paste it into a message and say what looked wrong.</p>'
+        : `<label for="pt-report">Copy this, and say what looked wrong:</label>
+          <textarea id="pt-report" readonly rows="5">${esc(report.text)}</textarea>`;
+  return `<div class="pt-more"><button type="button" data-do="more" aria-label="More" aria-expanded="${report !== null}"><span aria-hidden="true">•••</span></button>${
+    inside && `<div class="pt-pop">${inside}</div>`}</div>`;
 }
 
 /** The middle of the score card: who is bidding, then the bid and trump, worded and drawn as the scorer does. */
@@ -437,14 +439,14 @@ export function gameHtml(s: Session, screen: Screen): string {
     return `<div class="pt-score ${side}"><h2>${esc(s.game.state.teams[team])}</h2><b class="${scoreColor(shown)}"${!held && gain ? ` data-from="${now - gain}"` : ''}>${shown}</b></div>`;
   };
   const awards = over && screen.awards?.length ? `<div class="pt-awards">${screen.awards.map(generateAwardCardHTML).join('')}</div>` : '';
-  const panel = `<div class="pt-panel" aria-live="polite">${panelHtml(s, screen)}</div>${reportHtml(screen)}`;
+  const panel = `<div class="pt-panel" aria-live="polite">${moreHtml(screen)}${panelHtml(s, screen)}</div>`;
   return `<div class="pt">
     <div class="pt-bar">
       ${score(mine, 'us')}
       <div class="pt-now"><p>Hand ${handNumber(s)}<span class="pt-dealt">: ${nameOf(s, s.hand.dealer)} ${s.hand.dealer === s.me ? 'are' : 'is'} dealer</span></p><p class="pt-status">${statusHtml(s)}</p></div>
       ${score(1 - mine, 'them')}
     </div>
-    ${screen.review?.open && !screen.confirmingNew ? reviewHtml(s, screen.review) + reportHtml(screen) : `<div class="pt-play">
+    ${screen.review?.open && !screen.confirmingNew ? reviewHtml(s, screen.review, moreHtml(screen)) : `<div class="pt-play">
       <div class="pt-main">${tableHtml(s, screen)}${handHtml(s, screen)}${panel}${awards}</div>
       <div class="pt-side">${historyCard(s, screen, held)}</div>
     </div>`}

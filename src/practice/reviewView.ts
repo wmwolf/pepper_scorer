@@ -83,7 +83,7 @@ function board(s: Session, h: HandState, shown: { trick: Card[]; mine: Card | nu
   }).join('')}</div>`;
 }
 
-function summary(s: Session, log: HandLog, r: Review): string {
+function summary(s: Session, log: HandLog, r: Review, more: string): string {
   const trump = s.hand.trump;
   const waiting = r.items.length < r.total;
   const row = (j: Judged) => `<button type="button" class="pt-choice ${j.verdict}" data-do="step" data-arg="${j.at + 1}">
@@ -96,7 +96,7 @@ function summary(s: Session, log: HandLog, r: Review): string {
     : `If everyone had seen every card, the defenders would have taken ${plural(r.perfect, 'trick')}. They took ${r.perfect === taken ? 'exactly that' : NUMBER_WORDS[taken] === 'no' ? 'none' : NUMBER_WORDS[taken]}.`;
   const lucky = luck(s, r);
   return `<p class="pt-ask">The deal</p>${board(s, replay(log, 0), { trick: [], mine: null, tip: null })}
-    <div class="pt-panel" aria-live="polite">
+    <div class="pt-panel" aria-live="polite">${more}
       <p class="pt-ask">${waiting ? 'Looking over your choices…' : bad.length ? 'What to look at' : r.total ? 'No mistakes that I can see' : 'You had nothing to decide this hand'}</p>
       ${lucky ? `<p class="pt-sub">${lucky}</p>` : ''}
       ${bad.map(j => `${row(j)}<p class="pt-why">${esc(verdictText(j))}</p>`).join('')}
@@ -106,7 +106,7 @@ function summary(s: Session, log: HandLog, r: Review): string {
     </div>`;
 }
 
-function stepHtml(s: Session, log: HandLog, r: Review, step: number): string {
+function stepHtml(s: Session, log: HandLog, r: Review, step: number, more: string): string {
   const h = replay(log, step);
   const action = step > 0 ? log.actions[step - 1] : null;
   const seat = action ? nextDecision(replay(log, step - 1))!.seat : 0;
@@ -121,7 +121,7 @@ function stepHtml(s: Session, log: HandLog, r: Review, step: number): string {
   const last = log.actions.length;
   return `<p class="pt-ask">${h.play && h.trump !== null ? `Bidder ${h.tricks.length - taken} · Defenders ${taken}` : h.trump === null ? 'Bidding' : 'Before the tricks'}</p>
     ${board(s, h, { trick, mine: seat === s.me ? cardOf(action) : null, tip: differs ? cardOf(j.best) : null })}
-    <div class="pt-panel" aria-live="polite">
+    <div class="pt-panel" aria-live="polite">${more}
       <div class="pt-acts pt-steps">${btn('Back', 'step', step - 1, 'plain', step === 0 ? 'disabled' : '')}<span>${step} of ${last}</span>${btn('Next', 'step', step + 1, '', step === last ? 'disabled' : '')}</div>
       <p class="pt-ask mt-2">${words}${won}</p>
       ${j ? `<p class="${costly(j) ? 'pt-hint' : 'pt-sub mt-1'}">${esc(verdictText(j))}</p>` : ''}
@@ -129,8 +129,9 @@ function stepHtml(s: Session, log: HandLog, r: Review, step: number): string {
     </div>`;
 }
 
-export const reviewHtml = (s: Session, r: Review): string =>
-  `<div class="pt-review">${r.step === null ? summary(s, s.log!, r) : stepHtml(s, s.log!, r, r.step)}</div>`;
+/** `more` is the "..." menu, for the corner of the panel. */
+export const reviewHtml = (s: Session, r: Review, more = ''): string =>
+  `<div class="pt-review">${r.step === null ? summary(s, s.log!, r, more) : stepHtml(s, s.log!, r, r.step, more)}</div>`;
 
 /** For the result screen: an offer to look, louder when something clearly went wrong. */
 export function reviewPrompt(s: Session, r: Review | null): string {
