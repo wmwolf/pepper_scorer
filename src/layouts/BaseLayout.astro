@@ -5,11 +5,14 @@ import { getPath } from '../lib/path-utils';
 interface Props {
   title: string;
   description?: string;
+  /** Slim header, tight margins and no footer: for pages that need the whole screen. */
+  compact?: boolean;
 }
 
 const {
   title,
-  description = "A modern scoring app for the card game Pepper"
+  description = "A modern scoring app for the card game Pepper",
+  compact = false
 } = Astro.props;
 ---
 
@@ -23,18 +26,18 @@ const {
     <link rel="icon" type="image/svg+xml" href={getPath('favicon.svg')} />
   </head>
   <body class="min-h-screen bg-gray-50 flex flex-col">
-    <NavbarWithPattern />
-    <main class="flex-grow container mx-auto px-4 py-8">
+    <NavbarWithPattern compact={compact} />
+    <main class:list={['flex-grow container mx-auto', compact ? 'px-2 py-2 sm:px-4 sm:py-4' : 'px-4 py-8']}>
       <slot />
     </main>
 
-    <footer class="bg-gray-100 border-t">
+    {!compact && <footer class="bg-gray-100 border-t">
       <div class="max-w-7xl mx-auto py-6 px-4 sm:px-6 lg:px-8">
         <p class="text-center text-gray-600 text-sm">
           &copy; {new Date().getFullYear()} William M. Wolf. Game rules available in the Rules section.
         </p>
       </div>
-    </footer>
+    </footer>}
 
     <!-- Rules Modal -->
     <div id="rules-modal" class="fixed inset-0 bg-gray-900 bg-opacity-80 z-50 hidden flex items-center justify-center p-4">

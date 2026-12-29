@@ -1,0 +1,22 @@
+---
+// Switches between keeping score for a real game and practising against bots.
+import { getPath } from '../lib/path-utils';
+
+interface Props { active: 'score' | 'practice' }
+const { active } = Astro.props;
+const modes = [
+  { id: 'score', label: 'Keep score', href: getPath('') },
+  { id: 'practice', label: 'Practice', href: getPath('practice') },
+];
+---
+
+<nav aria-label="Mode" class="flex max-w-sm mx-auto mb-6 p-1 rounded-lg bg-gray-200">
+  {modes.map(m => (
+    <a
+      href={m.href}
+      aria-current={m.id === active ? 'page' : undefined}
+      class:list={['flex-1 text-center py-2 rounded-md font-medium transition-colors',
+        m.id === active ? 'bg-white text-blue-700 shadow-sm' : 'text-gray-600 hover:text-gray-900']}
+    >{m.label}</a>
+  ))}
+</nav>

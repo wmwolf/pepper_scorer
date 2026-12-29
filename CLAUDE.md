@@ -58,7 +58,17 @@ and every refresh — shows the SAME awards while different games vary. A bucket
 to another earned award, so two awards of one kind is normal. Do NOT reintroduce the old
 "first-eligible-per-bucket, then break" walk — it structurally starved most awards.
 
-### Bot Simulator (`src/sim/`, QA only — nothing in the app imports it)
+### Practice Mode (`src/practice/`, page `practice.astro`)
+One person against three bots. Local only: never import Firebase or `game.ts` here. It has its own save
+(`practiceGame` in localStorage), so it never touches the scorer's `currentGame`.
+- `session.ts` (game, saving, whose turn), `hints.ts` (advice and the reason for it), `render.ts` (pure HTML),
+  `app.ts` (timers and taps), `words.ts` (names). Rules come from `src/sim/hand.ts` and scoring from `GameManager`.
+- Anything shown must come from `viewFor`/`myView`. The one exception is `partnerCards`, which stays null until
+  the person is sitting out and the tricks have started (clubs are settled as "play" BEFORE the exchange).
+- A hint's reason must be true of the position; `tests/unit/practice.test.ts` plays whole games on hints alone.
+- Not built yet: choosing bot skill and demeanor (all are `steady`), and an after-hand review.
+
+### Bot Simulator (`src/sim/`: award QA, and the rules and bots behind practice mode)
 Deals real cards and plays full games/series through the production `GameManager`, to see how often each
 award fires. Strategy, tuning history and award findings are in `docs/bot-strategy.md`.
 - `hand.ts` is the rules as a step-by-step state machine (`nextDecision` / `act`); `bots.ts` answers its
@@ -118,10 +128,10 @@ award fires. Strategy, tuning history and award findings are in `docs/bot-strate
   `tests/helpers/randomGames.ts`).
 - **Gotchas:** (1) an award's `case` in `evaluateAward` MUST live in the switch matching its `type`
   (`team` vs `player`) or it's unreachable (this was the `gambling_problem`/`punching_bag` bug).
-  (2) "Dubious" awards are identified by id sets (`GAME_DUBIOUS_IDS`/`SERIES_DUBIOUS_IDS`); `game.ts`
+  (2) "Dubious" awards are identified by id sets (`GAME_DUBIOUS_IDS`/`SERIES_DUBIOUS_IDS`); `awardCard.ts`
   styles the amber cards through `isDubiousAward`. (3) A fold that negotiated
   tricks counts as a SUCCESSFUL defense (matches the award definition). (4) Icons are emoji mapped by
-  name in `game.ts`'s `iconMap`.
+  name in `awardCard.ts`'s `iconMap`.
 - **Award rules (audit 2026-12-29):** settle ties with `pickBest` (seeded from the hands), never by
   taking the first or alphabetical match, which favored the same seats. Failed *forced* pepper bids
   don't count toward awards about judgment (`failedChosenBids`). Anything used both to pick a winner
