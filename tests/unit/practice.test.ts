@@ -9,7 +9,7 @@ import { gameHtml, type Screen } from '@/practice/render';
 import { SKILLS, STYLES, describePlayer, readChoices, type Choices, type SkillName, type StyleName } from '@/practice/table';
 import { NOTHING } from '@/sim/talk';
 import {
-  botMove, dealNext, handNumber, myDecision, myView, newSession, outcome, partnerAdvice, partnerCards,
+  botMove, cardsDown, dealNext, handNumber, myDecision, myView, newSession, outcome, partnerAdvice, partnerCards,
   restore, save, sittingOut, submit, type Session,
 } from '@/practice/session';
 
@@ -126,6 +126,7 @@ describe('practice game', () => {
       for (const holding of [false, s.hand.tricks.length > 0 && s.hand.trick.length === 0]) {
         const screen: Screen = {
           holding, picked: null, talk: NOTHING, hint: null, autoHints: false, notice: null, awards: null, confirmingNew: false,
+          settling: false, peeked: false, moved: null,
         };
         const html = gameHtml(s, screen);
         expect(html).not.toMatch(/undefined|NaN|null|\[object/);
@@ -133,6 +134,28 @@ describe('practice game', () => {
       }
     });
   }, 30000);
+
+  it('keeps my cards face down until I need them, and shows who won the bid', () => {
+    const screen: Screen = {
+      holding: false, picked: null, talk: NOTHING, hint: null, autoHints: false, notice: null, awards: null, confirmingNew: false,
+      settling: false, peeked: false, moved: null,
+    };
+    let down = 0;
+    playThrough(5, s => {
+      const html = gameHtml(s, screen);
+      const h = s.hand;
+      if (cardsDown(s)) {
+        down++;
+        expect(html).toContain('data-do="peek"');
+        expect(html.match(/pc back/g)).toHaveLength(6);
+        expect(gameHtml(s, { ...screen, peeked: true })).not.toContain('pc back');
+      } else expect(html).not.toContain('pc back');
+      if (myDecision(s) || h.trump !== null || h.bids.some(b => b.seat === s.me)) expect(cardsDown(s)).toBe(false);
+      if (!s.game.isGameComplete()) expect(html.includes('pt-chip')).toBe(h.bidder > 0 && nextDecision(h)?.kind !== 'bid');
+      if (nextDecision(h)?.kind === 'bid') expect(html).not.toContain('the bid with');
+    });
+    expect(down).toBeGreaterThan(5);
+  });
 
   it('plays a full game with every skill and style, each at the seat it was chosen for', () => {
     const skills = Object.keys(SKILLS) as SkillName[];
