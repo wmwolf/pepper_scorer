@@ -6,7 +6,7 @@
 
 import { decide, heardStops, playViewOf } from '../sim/bots';
 import { heuristicPlayer } from '../sim/cardplay';
-import { ACE, LEFT, NO_TRUMP, POWER, SUIT_OF, bySuit, trickValue, type Card, type Rng } from '../sim/cards';
+import { ACE, KING, LEFT, NO_TRUMP, POWER, SUIT_OF, bySuit, trickValue, type Card, type Rng } from '../sim/cards';
 import { handTricks, hasBower } from '../sim/evaluate';
 import { partnerOf, teamOf, type Action, type Decision, type SeatView } from '../sim/hand';
 import { expertPlayer } from '../sim/solver';
@@ -203,6 +203,10 @@ function cardReason(card: Card, legal: Card[], view: SeatView): string {
       return `${play} ${pv.me === 0 ? 'Both defenders have' : 'The bidder has'} run out of ${SUIT_WORDS[suit]}${
         isTrump || trump === NO_TRUMP ? '' : ' and trumps'}, so they can't beat it.`;
     }
+    if (isTrump && pv.me === 0 && trumpsOut) {
+      const higher = pv.hand.filter(c => SUIT_OF[trump][c] === trump && POWER[trump][c] > POWER[trump][card]).sort((a, b) => POWER[trump][b] - POWER[trump][a]);
+      if (higher.length > 0) return `${play} It may lure out a higher trump while you hold on to the ${cardWords(higher[0], trump)}.`;
+    }
     return `${play} ${triedOut}`;
   }
 
@@ -226,6 +230,14 @@ function cardReason(card: Card, legal: Card[], view: SeatView): string {
   if (wouldWin && isTop && (isTrump || !trumpsOut)) return `${play} Nobody left can beat it, so it wins the trick.`;
   if (wouldWin) return `${play} It beats what's on the table, so the last player needs something better.`;
   if (partnerAhead && last) return `${play} Your partner already has this trick, so keep your better cards.`;
+  if (!canWin && !isTrump) {
+    const guarded = pv.hand.find(c => {
+      const s = SUIT_OF[trump][c];
+      return s !== suit && s !== trump && POWER[trump][c] === KING && pv.hand.filter(x => SUIT_OF[trump][x] === s).length === 2
+        && legal.includes(c) && pv.seen.some((seen, x) => seen === 0 && SUIT_OF[trump][x] === s && POWER[trump][x] === ACE);
+    });
+    if (guarded !== undefined) return `${play} You can't win this trick, and this keeps your ${cardWords(guarded, trump)} guarded.`;
+  }
   if (!canWin) return `${play} You can't win this trick, so let go of a card you'll miss least.`;
   return `${play} ${triedOut}`;
 }

@@ -148,10 +148,10 @@ partner too, so bots are honest.
 | Shorter trump king or queen, ace with one | long on, or nothing | 0.5 |
 | Side ace alone | one off, always | 0.5 |
 | Side ace guarded, side king guarded | one off | 0.5 |
-| Side ace three or four deep | long off | 0.25 |
+| Side ace three or four deep, side queen three deep | long off | 0.25 |
 | Side king three deep | nothing (long off to a stubborn player) | 0.25 |
 | No trump: ace up to three deep, king guarded | one off | 1 |
-| No trump: longer ace, king three deep | long off | 0.5 |
+| No trump: longer ace, king or queen three deep | long off | 0.5 |
 
 "Guarded" is one card under it; from three cards on, count the suit ("three deep"). Bill counts a guarded king as a plain
 stop, so the bots do too, although it takes a trick less often than an ace does. It costs them about 0.3 points of win rate.
@@ -223,9 +223,28 @@ swapped. Each round's win rate is against the round before, so they don't add up
 | 10 | Decimal stops nobody would say aloud; king four deep in trump undervalued | "One on, one long off" table talk; stay on any sure on-suit stop | 50.4% |
 | 11 | Trumps counted the same with or without bowers; long suits ignored in no trump (Bill's catch, from a hint) | New hand values, `noBower`, no-trump moons and doubles bid sooner | 54.8% |
 | 12 | Card play ignored who was out of a suit; light bids on two trumps; 6s without the right bower (all Bill's catches) | Counting voids, `twoTrumps`, `sixNeedsRight`, higher bars | 55.2% |
+| 13 | Refused two meant play or fold; guarded kings called long (Bill) | Ask for one next, new talk and stay thresholds | 49.6% (kept: it's how people play) |
+| 14 | Card play, from Bill's description of his own (below) | New leads, trumping in low, guarding only live stops | 51.5% |
 
 The result beats the round 0 guess in **about two games out of three**. Further single changes to the
 thresholds all came out neutral (within 0.3 points) or worse.
+
+**Round 14, card play.** Tricks gained per hand, replaying the same deals with only one side changed:
+
+| Idea | Bidder | Defenders |
+| :-- | --: | --: |
+| Without the top trump but three or more deep, lead the second-highest to lure it out | +0.016 suit | |
+| The same with only two trumps, or leading the lowest | -0.02 to -0.04 suit | |
+| Trump in with a low one if the last player probably has to follow | +0.018 suit | |
+| No trump: lead the king from king-queen three deep before cashing winners elsewhere | +0.029 NT | |
+| Lead the top trump first | already did | +0.014 suit |
+| Guard only stops that can still come up; throw from long suits | about 0 | +0.005 suit, +0.015 NT |
+| Cover partner only if the bidder will probably beat their card and not yours | | +0.002 suit |
+| Save a low card under an ace when it's the only stop | about 0 | -0.001 to -0.02 |
+
+Together: bidder +0.037 in a suit and +0.030 in no trump, defenders +0.023 and +0.013. After it, moving the
+main bid and stay thresholds (4 bids, the 5 in no trump, staying on a 4, granting one) still gained nothing
+clear, so bidding advice does not hang on these details.
 
 Two ideas failed. Raising partner's 5 on general principle lost badly. A bonus for calling clubs when
 strong made no difference, because the hand's own value already picks the right moments.
@@ -259,7 +278,7 @@ their cards; measured with balanced styles, both partners at the same level:
 | Skill | Misjudges a hand by (sd, tricks) | Card play | Against the level below |
 | :-- | --: | :-- | --: |
 | Beginner | 0.45 | rules of thumb, no memory of cards played, one card in ten at random, ignores the score | |
-| Regular | 0.35 | rules of thumb | wins 76% ± 1 |
+| Regular | 0.35 | rules of thumb | wins 80% ± 1 |
 | Expert | 0.05 | solver over 40 sampled deals | wins 61% ± 3 |
 
 Regular bots also bid a tenth of a trick lower: whoever overrates their hand wins the auction, so a poor judge should hold back.
