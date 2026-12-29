@@ -207,6 +207,7 @@ import ResumeGameModal from '../components/resume-modal.astro';
 <script>
   import { GameManager } from '../lib/gameState';
   import { getPath } from '../lib/path-utils';
+  import { escapeHtml } from '../lib/html';
   import { signInWithGoogle, signInWithGoogleCredential, useGoogleIdentityServices, signOutUser, onAuthStateChange, getCurrentUser, searchUsers } from '../lib/auth';
   import { googleOAuthClientId } from '../lib/firebase';
   import { subscribeToInvitations, acceptInvitation, declineInvitation } from '../lib/invitations';
@@ -699,16 +700,16 @@ function setupUserAutocomplete() {
 
     dropdown.innerHTML = users.map(user => `
       <div class="user-result px-3 py-2 hover:bg-blue-50 cursor-pointer flex items-center space-x-3"
-           data-user-id="${user.uid}"
-           data-username="${user.username}"
-           data-display-name="${user.displayName}">
-        <img src="${user.photoURL || '/default-avatar.png'}"
-             alt="${user.displayName}"
+           data-user-id="${escapeHtml(user.uid)}"
+           data-username="${escapeHtml(user.username)}"
+           data-display-name="${escapeHtml(user.displayName)}">
+        <img src="${escapeHtml(user.photoURL || '/default-avatar.png')}"
+             alt="${escapeHtml(user.displayName)}"
              class="w-6 h-6 rounded-full"
              onerror="this.src='data:image/svg+xml;base64,PHN2ZyB3aWR0aD0iMjQiIGhlaWdodD0iMjQiIHZpZXdCb3g9IjAgMCAyNCAyNCIgZmlsbD0ibm9uZSIgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIj4KPHBhdGggZD0iTTEyIDJDMTMuMSAyIDE0IDIuOSAxNCA0QzE0IDUuMSAxMy4xIDYgMTIgNkMxMC45IDYgMTAgNS4xIDEwIDRDMTAgMi45IDEwLjkgMiAxMiAyWk0yMSAxMlY5SDJWMTJIMTU7VDJDMTE5IDE4LjUgMTQuNSAyIDkgMkgxNUMxOS41IDIgMjMgNS41IDIzIDEwVjEySDIxWiIgZmlsbD0iIzZCNzI4MCIvPgo8L3N2Zz4K'" />
         <div class="flex-1 min-w-0">
-          <div class="text-sm font-medium text-gray-900 truncate">${user.displayName}</div>
-          <div class="text-xs text-gray-500 truncate">@${user.username}</div>
+          <div class="text-sm font-medium text-gray-900 truncate">${escapeHtml(user.displayName)}</div>
+          <div class="text-xs text-gray-500 truncate">@${escapeHtml(user.username)}</div>
         </div>
         <div class="text-xs text-blue-600">Registered</div>
       </div>
@@ -900,9 +901,9 @@ function renderInvitations(user, invitations) {
       card.innerHTML = `
         <div class="flex items-center justify-between gap-3">
           <div class="min-w-0">
-            <div class="font-medium text-amber-900 truncate">${inv.fromName} invited you to a game</div>
-            <div class="text-sm text-amber-700 truncate">${vs}</div>
-            <div class="text-xs text-amber-600 truncate">You're on ${teamName} with ${inv.partnerName}</div>
+            <div class="font-medium text-amber-900 truncate">${escapeHtml(inv.fromName)} invited you to a game</div>
+            <div class="text-sm text-amber-700 truncate">${escapeHtml(vs)}</div>
+            <div class="text-xs text-amber-600 truncate">You're on ${escapeHtml(teamName)} with ${escapeHtml(inv.partnerName)}</div>
           </div>
           <div class="flex items-center gap-2 shrink-0">
             <button class="decline-invite px-3 py-1 bg-white text-amber-800 border border-amber-300 rounded text-sm hover:bg-amber-100 transition-colors">Decline</button>
@@ -975,8 +976,8 @@ async function loadActiveGames(user) {
 
       const gameInfo = document.createElement('div');
       gameInfo.innerHTML = `
-        <div class="font-medium text-blue-900">${game.teams[0]} vs ${game.teams[1]}</div>
-        <div class="text-sm text-blue-600">Score: ${game.scores[0]} - ${game.scores[1]} • Hand ${game.hands + 1}</div>
+        <div class="font-medium text-blue-900">${escapeHtml(game.teams[0])} vs ${escapeHtml(game.teams[1])}</div>
+        <div class="text-sm text-blue-600">Score: ${escapeHtml(game.scores[0])} - ${escapeHtml(game.scores[1])} • Hand ${Number(game.hands) + 1}</div>
         <div class="text-xs text-blue-500">Created ${new Date(game.metadata.createdAt).toLocaleDateString()}</div>
       `;
 

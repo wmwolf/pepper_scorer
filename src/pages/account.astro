@@ -218,6 +218,7 @@ import { getPath } from '../lib/path-utils';
 <script>
 import { onAuthStateChange, getCurrentUser, getDisplayName, updateDisplayName, resetDisplayNameToGoogle } from '../lib/auth';
 import { FirebaseGameManager } from '../lib/firebaseGameState';
+import { escapeHtml } from '../lib/html';
 import { subscribeToInvitations, acceptInvitation, declineInvitation } from '../lib/invitations';
 import { getPath } from '../lib/path-utils';
 
@@ -327,9 +328,9 @@ function renderInvitations(user, invitations) {
       div.innerHTML = `
         <div class="flex justify-between items-start gap-3">
           <div class="min-w-0">
-            <h3 class="font-medium text-amber-900 truncate">${inv.fromName} invited you to a game</h3>
-            <p class="text-sm text-amber-700 truncate">${vs}</p>
-            <p class="text-xs text-amber-600 mt-1 truncate">You're on ${teamName} with ${inv.partnerName}</p>
+            <h3 class="font-medium text-amber-900 truncate">${escapeHtml(inv.fromName)} invited you to a game</h3>
+            <p class="text-sm text-amber-700 truncate">${escapeHtml(vs)}</p>
+            <p class="text-xs text-amber-600 mt-1 truncate">You're on ${escapeHtml(teamName)} with ${escapeHtml(inv.partnerName)}</p>
           </div>
           <div class="flex items-center gap-2 shrink-0">
             <button class="decline-invite px-3 py-1 bg-white text-amber-800 border border-amber-300 rounded text-sm hover:bg-amber-100 transition-colors">Decline</button>
@@ -423,9 +424,9 @@ function createGameElement(game) {
   div.innerHTML = `
     <div class="flex justify-between items-start">
       <div class="flex-1">
-        <h3 class="font-medium text-gray-900">${game.teams[0]} vs ${game.teams[1]}</h3>
-        <p class="text-sm text-gray-600">Score: ${game.scores[0]} - ${game.scores[1]}</p>
-        <p class="text-sm text-gray-600">Hands played: ${game.hands}</p>
+        <h3 class="font-medium text-gray-900">${escapeHtml(game.teams[0])} vs ${escapeHtml(game.teams[1])}</h3>
+        <p class="text-sm text-gray-600">Score: ${escapeHtml(game.scores[0])} - ${escapeHtml(game.scores[1])}</p>
+        <p class="text-sm text-gray-600">Hands played: ${escapeHtml(game.hands)}</p>
         <div class="text-xs text-gray-500 mt-2">
           <p>Created: ${createdAt}</p>
           <p>Last updated: ${lastUpdated}</p>
@@ -433,30 +434,30 @@ function createGameElement(game) {
       </div>
       <div class="flex space-x-2">
         <button
-          onclick="continueGame('${game.id}')"
-          class="px-3 py-1 text-sm bg-blue-600 text-white rounded hover:bg-blue-700"
+          class="continue-game px-3 py-1 text-sm bg-blue-600 text-white rounded hover:bg-blue-700"
         >
           Continue
         </button>
         <button
-          onclick="deleteGame('${game.id}')"
-          class="px-3 py-1 text-sm bg-red-600 text-white rounded hover:bg-red-700"
+          class="delete-game px-3 py-1 text-sm bg-red-600 text-white rounded hover:bg-red-700"
         >
           Delete
         </button>
       </div>
     </div>
   `;
+  div.querySelector('.continue-game').addEventListener('click', () => continueGame(game.id));
+  div.querySelector('.delete-game').addEventListener('click', () => deleteGame(game.id));
 
   return div;
 }
 
-// Global functions for game actions
-window.continueGame = (gameId) => {
+// Game actions
+const continueGame = (gameId) => {
   window.location.href = getPath(`/game?id=${gameId}`);
 };
 
-window.deleteGame = async (gameId) => {
+const deleteGame = async (gameId) => {
   if (confirm('Are you sure you want to delete this game? This action cannot be undone.')) {
     try {
       const success = await FirebaseGameManager.deleteGame(gameId);

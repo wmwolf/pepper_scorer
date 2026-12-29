@@ -159,8 +159,21 @@ const syncDirectoryEntry = async (user: PepperUser): Promise<void> => {
   await set(ref(database, `directory/${user.uid}`), JSON.parse(JSON.stringify(publicProfile)));
 };
 
-// Create or update user in database
-const createOrUpdateUser = async (firebaseUser: User): Promise<PepperUser> => {
+// Create or update user in database. A sign-in reaches here twice — from the sign-in call and from
+// Firebase's auth listener — so concurrent calls for one account share a single run.
+const profileUpdates = new Map<string, Promise<PepperUser>>();
+const createOrUpdateUser = (firebaseUser: User): Promise<PepperUser> => {
+  let update = profileUpdates.get(firebaseUser.uid);
+  if (!update) {
+    update = performCreateOrUpdateUser(firebaseUser).finally(() => {
+      profileUpdates.delete(firebaseUser.uid);
+    });
+    profileUpdates.set(firebaseUser.uid, update);
+  }
+  return update;
+};
+
+const performCreateOrUpdateUser = async (firebaseUser: User): Promise<PepperUser> => {
   const database = getFirebaseDatabase();
   if (!database) throw new Error('Firebase Database not initialized');
 
@@ -320,9 +333,7 @@ export const onAuthStateChange = (callback: (_user: PepperUser | null) => void) 
           notifyAuthStateListeners(currentUser);
         } else if (firebaseUser) {
           try {
-            const pepperUser = await createOrUpdateUser(firebaseUser);
-            currentUser = pepperUser;
-            notifyAuthStateListeners(pepperUser);
+            await createOrUpdateUser(firebaseUser); // sets currentUser and notifies listeners
           } catch (error) {
             console.error('Error updating user on auth state change:', error);
             currentUser = null;
@@ -353,7 +364,9 @@ let authSettled = false;
 // Notify all auth state listeners
 const notifyAuthStateListeners = (user: PepperUser | null) => {
   authSettled = true;
-  authStateListeners.forEach(callback => callback(user));
+  // Iterate a copy: awaitAuthReady unsubscribes from inside its callback, which would otherwise
+  // shift the array and skip the next listener.
+  [...authStateListeners].forEach(callback => callback(user));
 };
 
 // Resolve once Firebase has determined the initial auth state (with the user, or null). Resolves

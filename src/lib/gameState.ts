@@ -344,7 +344,8 @@ export class GameManager implements IGameManager {
         // The most recent game completion has been reverted, so any series winner
         // that this completion set must be cleared unless the series is still decided.
         if (!this.isSeriesComplete()) {
-          this.state.seriesWinner = undefined;
+          // Delete rather than set undefined: the Realtime Database rejects `undefined` values.
+          delete this.state.seriesWinner;
         }
       }
     }

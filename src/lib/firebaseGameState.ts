@@ -65,6 +65,11 @@ const generateRoomCode = (): string => {
   return Math.random().toString(36).substring(2, 8).toUpperCase();
 };
 
+// A game link safe to place inside a quoted onclick attribute. The id comes from the shared series
+// node, so it can't be trusted; encodeURIComponent leaves ' alone, which would end the string.
+const gameUrlForHtml = (id: string): string =>
+  getPath('/game?id=' + encodeURIComponent(id).replace(/'/g, '%27'));
+
 export class FirebaseGameManager extends GameManager {
   private gameId: string | null = null;
   private gameRef: DatabaseReference | null = null;
@@ -183,6 +188,10 @@ export class FirebaseGameManager extends GameManager {
       teams: newState.teams || this.state.teams || ['Team 1', 'Team 2'],
       version: remoteVersion
     };
+    // The merge can't see removals: RTDB drops empty/absent values, so an undone series win would
+    // otherwise linger here.
+    if (newState.seriesWinner === undefined) delete this.state.seriesWinner;
+    if (this.state.completedGames && !newState.completedGames) this.state.completedGames = [];
 
     this.notifyStateChange();
 
@@ -590,7 +599,8 @@ export class FirebaseGameManager extends GameManager {
           const decision = FirebaseGameManager.resolveSyncWrite(remote, this.state);
           // defer => return undefined to abort (remote is newer; adopted below).
           // commit => write our state stamped with a bumped version.
-          return 'defer' in decision ? undefined : decision.commit;
+          // RTDB rejects the WHOLE write if any value is undefined, so strip those.
+          return 'defer' in decision ? undefined : JSON.parse(JSON.stringify(decision.commit));
         },
         // Don't optimistically apply locally; wait for the confirmed server value so
         // our own onValue echo carries the committed version and stays idempotent.
@@ -712,8 +722,11 @@ export class FirebaseGameManager extends GameManager {
   }
 
   override undo(): void {
+    const wasComplete = this.isGameComplete();
     super.undo();
     this.scheduleSync();
+    // Back in play, so it belongs in the active-games lists again.
+    if (wasComplete && !this.isGameComplete()) this.updateGameStatus('active');
   }
 
   override completeGame(): void {
@@ -1485,28 +1498,32 @@ export class FirebaseGameManager extends GameManager {
         return [];
       }
 
-      const gameIds = Object.keys(snapshot.val());
-      const activeGames = [];
+      // Every game ever played stays in this list, so read just the small metadata node first (in
+      // parallel) and only fetch the contents of games still in progress.
+      const read = async <T>(path: string): Promise<T | null> =>
+        (await get(ref(database, path))).val() as T | null;
 
-      for (const gameId of gameIds) {
-        const gameRef = ref(database, `games/${gameId}`);
-        const gameSnapshot = await get(gameRef);
-
-        if (gameSnapshot.exists()) {
-          const gameData = gameSnapshot.val() as FirebaseGameData;
-
-          if (gameData.metadata.status !== 'completed') {
-            activeGames.push({
-              id: gameId,
-              metadata: gameData.metadata,
-              teams: gameData.teams,
-              scores: gameData.gameState?.scores || [0, 0],
-              hands: gameData.gameState?.hands?.length || 0
-            });
-          }
+      const games = await Promise.all(Object.keys(snapshot.val()).map(async id => {
+        try {
+          const metadata = await read<FirebaseGameMetadata>(`games/${id}/metadata`);
+          if (!metadata || metadata.status === 'completed') return null;
+          const [teams, gameState] = await Promise.all([
+            read<[string, string]>(`games/${id}/teams`),
+            read<GameState>(`games/${id}/gameState`)
+          ]);
+          return {
+            id,
+            metadata,
+            teams: teams || ['Team 1', 'Team 2'] as [string, string],
+            scores: gameState?.scores || [0, 0] as [number, number],
+            hands: gameState?.hands?.length || 0
+          };
+        } catch (error) {
+          console.error('Error loading active game:', id, error);
+          return null; // one unreadable game shouldn't hide the rest
         }
-      }
-      return activeGames;
+      }));
+      return games.filter(game => game !== null);
     } catch (error) {
       console.error('Error getting user active games:', error);
       return [];
@@ -1766,7 +1783,7 @@ export class FirebaseGameManager extends GameManager {
         </button>
       </div>
       <div class="mt-3 flex space-x-2">
-        <button onclick="window.location.href='${getPath('/game?id=' + newGameId)}'" class="bg-white text-blue-600 px-3 py-1 rounded text-sm font-medium hover:bg-gray-100 transition-colors">
+        <button onclick="window.location.href='${gameUrlForHtml(newGameId)}'" class="bg-white text-blue-600 px-3 py-1 rounded text-sm font-medium hover:bg-gray-100 transition-colors">
           Join Game
         </button>
         <button onclick="this.parentElement.parentElement.remove()" class="bg-blue-700 text-white px-3 py-1 rounded text-sm hover:bg-blue-800 transition-colors">
@@ -2227,7 +2244,7 @@ export class FirebaseGameManager extends GameManager {
         </div>
         <p class="text-sm mb-3">Another player started the next game in your series.</p>
         <div class="flex space-x-2 justify-center">
-          <button onclick="window.location.href='${getPath('/game?id=' + newGameId)}'" class="bg-white text-purple-600 px-4 py-2 rounded font-medium hover:bg-gray-100 transition-colors">
+          <button onclick="window.location.href='${gameUrlForHtml(newGameId)}'" class="bg-white text-purple-600 px-4 py-2 rounded font-medium hover:bg-gray-100 transition-colors">
             Join Next Game
           </button>
           <button onclick="this.parentElement.parentElement.parentElement.remove()" class="bg-purple-700 text-white px-4 py-2 rounded font-medium hover:bg-purple-800 transition-colors">
@@ -2312,7 +2329,7 @@ export class FirebaseGameManager extends GameManager {
 
         <div class="flex flex-col sm:flex-row gap-3 justify-center">
           <button
-            onclick="window.location.href='${getPath('/game?id=' + newGameId)}'"
+            onclick="window.location.href='${gameUrlForHtml(newGameId)}'"
             class="px-6 py-3 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors font-medium"
           >
             Join Next Game
