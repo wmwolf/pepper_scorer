@@ -260,7 +260,7 @@ function calculateAwardStats(awardId: string, winnerName: string, data: AwardTra
     
     case 'honeypot': {
       const bigFours = playerStats?.bigFours || 0;
-      return `${winnerName} had ${bigFours} Big Fours`;
+      return `${winnerName} had ${bigFours} Big Four${bigFours === 1 ? '' : 's'}`;
     }
     
     case 'series_mvp': {
@@ -673,7 +673,7 @@ export const gameAwards: AwardDefinition[] = [
     id: 'honeypot',
     name: 'Honeypot',
     description: 'Master of the dangerous Big Four',
-    technicalDefinition: 'Player with the most "Big Four" hands - 4-bids (including Pepper) where opponents chose to play and got zero tricks, excluding clubs bids. Minimum 2 Big Fours required.',
+    technicalDefinition: 'Player with the most "Big Four" hands - 4-bids (including Pepper) where opponents chose to play and got zero tricks, excluding clubs bids. Minimum 1.',
     type: 'player',
     scope: 'game',
     important: true,
@@ -1441,8 +1441,8 @@ export function evaluateAward(award: AwardDefinition, data: AwardTrackingData): 
       }
       
       case 'honeypot': {
-        // Player with most Big Fours, minimum 2 required
-        const qualifyingPlayers = playerStats.filter(player => player.bigFours >= 2);
+        // Player with most Big Fours, minimum 1 required
+        const qualifyingPlayers = playerStats.filter(player => player.bigFours >= 1);
         if (qualifyingPlayers.length === 0) return null;
         
         const winner = pickBest(qualifyingPlayers, p => [p.bigFours], id, data)!;
@@ -1879,10 +1879,10 @@ function awardCategory(award: AwardDefinition): AwardCategory {
 // only affect which eligible award SURFACES — never whether it's eligible. Tune freely.
 const AWARD_WEIGHTS: Record<string, number> = {
   // Rare + notable — showcase these.
-  remember_the_time: 3, honeypot: 3, shoot_for_the_moons: 3, moon_struck: 3, pepper_perfect: 3,
+  remember_the_time: 3, shoot_for_the_moons: 3, moon_struck: 3, pepper_perfect: 3,
   brick_wall: 3, great_minds: 3, dynamic_duo: 3, moonshot: 3, reeks_of_weakness: 3, shoat: 3,
   // Uncommon / characterful.
-  footprints_in_the_sand: 2, playing_it_safe: 2, bid_specialists: 2, no_trump_no_problem: 2,
+  honeypot: 2, footprints_in_the_sand: 2, playing_it_safe: 2, bid_specialists: 2, no_trump_no_problem: 2,
   false_confidence: 2, helping_hand: 2, clutch_player: 2, suit_specialist: 2, misery_loves_company: 2,
   cut_to_the_quick: 2, flawless: 2, cold_feet: 2, snatched_defeat: 2,
   // Everything else (bid_royalty, trump_master, overreaching, defensive_fortress,

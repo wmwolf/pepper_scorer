@@ -1,11 +1,12 @@
 // Draws a practice game as HTML. Pure: a session and a little screen state in, a string out.
 // Buttons carry data-do (and data-arg); app.ts listens for them.
 
+import { isBigFour } from '../lib/callouts';
 import { escapeHtml as esc } from '../lib/html';
 import { generateAwardCardHTML } from '../lib/awardCard';
 import { NO_TRUMP, SUIT_OF, POWER, type Card } from '../sim/cards';
-import { nextDecision, partnerOf, seatAfter, teamOf, type Decision, type HandState } from '../sim/hand';
-import { say, type Talk } from '../sim/talk';
+import { handCode, nextDecision, partnerOf, seatAfter, teamOf, type Decision, type HandState } from '../sim/hand';
+import { isBulletproof, say, type Talk } from '../sim/talk';
 import type { Hint } from './hints';
 import { describePlayer } from './table';
 import { cardsDown, handNumber, myDecision, myView, onlyMove, outcome, partnerAdvice, partnerCards, sittingOut, type Session } from './session';
@@ -70,6 +71,14 @@ export function sortHand(hand: Card[], trump: number | null): Card[] {
   return [...hand].sort((a, b) => place(a) - place(b) || POWER[t][b] - POWER[t][a]);
 }
 
+const DOUBLE_MOON = 4;
+/** A defender dealt a stop this double moon can't get around. Saying so gives it away, as at a real table. */
+export function sayonara(h: HandState, seat: number): boolean {
+  if (h.level !== DOUBLE_MOON || h.trump === null || teamOf(seat) === teamOf(h.bidder)) return false;
+  const played = [...h.tricks.flatMap(t => t.cards), ...h.trick].filter(c => c.seat === seat).map(c => c.card);
+  return isBulletproof([...h.hands[seat - 1], ...played], h.trump);
+}
+
 /** What each seat has most recently said, worked out from the hand so it survives a reload. */
 export function saying(h: HandState): Record<number, { text: string; quiet?: boolean }> {
   const said: Record<number, { text: string; quiet?: boolean }> = {};
@@ -82,12 +91,16 @@ export function saying(h: HandState): Record<number, { text: string; quiet?: boo
   }
   if (h.tricks.length > 0 || (h.play && h.trick.length > 0)) return said;
   if (h.talk.length === 0 && h.play === null) said[h.bidder] = { text: `${sentence(TRUMP_WORDS[h.trump])}!` };
-  for (const t of h.talk) said[t.seat] = { text: say(t.talk, h.trump) };
+  for (const t of h.talk) said[t.seat] = { text: sayonara(h, t.seat) ? 'Sayonara!' : say(t.talk, h.trump) };
+  // Clubs have to be played, so nobody counts stops, but this still gets said.
+  if (h.talk.length === 0 && h.play) {
+    for (const seat of [1, 2, 3, 4]) if (sayonara(h, seat)) said[seat] = { text: 'Sayonara!' };
+  }
   if (h.talk.length < 2) return said;
   const defender = h.speakers.find(x => teamOf(x) !== teamOf(h.bidder)) ?? seatAfter(h.bidder, 1);
   if (h.asked > 0) said[defender] = { text: h.refusedTwo ? 'Just one, then?' : `Give us ${NUMBER_WORDS[h.asked]}?` };
   if (h.granted !== null) said[h.bidder] = { text: h.granted ? `OK, take ${NUMBER_WORDS[h.asked]}.` : 'No.' };
-  if (h.play !== null && !h.granted) said[defender] = { text: h.play ? 'We\'ll play.' : 'We fold.' };
+  if (h.play !== null && !h.granted && !(h.play && sayonara(h, defender))) said[defender] = { text: h.play ? 'We\'ll play.' : 'We fold.' };
   return said;
 }
 
@@ -240,6 +253,9 @@ function decisionHtml(s: Session, d: Decision, screen: Screen): string {
     case 'talk': {
       const parts: Array<[keyof Talk, string]> = h.trump === NO_TRUMP ? [['off', 'Stops'], ['longOff', 'Long stops']]
         : [['on', 'On'], ['longOn', 'Long on'], ['off', 'Off'], ['longOff', 'Long off']];
+      if (sayonara(h, s.me)) {
+        return ask('You can say "Sayonara!"', 'They can\'t get around your stop, so this double moon is going down.') + acts(btn('Sayonara!', 'talk'));
+      }
       const some = parts.some(([k]) => screen.talk[k] > 0);
       return ask('What stops do you have?', 'Tell your partner. The other team can hear you too.')
         + `<div class="pt-talk">${parts.map(([k, label]) => `<button type="button" data-do="stop" data-arg="${k}" class="${screen.talk[k] ? 'some' : ''}"`
@@ -290,15 +306,17 @@ function resultHtml(s: Session, screen: Screen): string {
       sub = o.defenders === 0 ? 'The defenders took no tricks, so they lose the value of the bid.' : `The defenders took ${plural(o.defenders, 'trick')}.`;
     }
   }
+  const caller = o.bidder > 0 && h.play && [1, 2, 3, 4].some(x => sayonara(h, x));
+  const shout = o.bidder > 0 && isBigFour(handCode(h)) ? 'A big four!' : caller ? 'Sayonara!' : '';
   const signed = (n: number) => (n > 0 ? `+${n}` : n < 0 ? `−${-n}` : '0');
   const points = o.bidder > 0 ? `<p class="pt-ask mt-1">Your team ${signed(o.us)}, their team ${signed(o.them)}</p>` : '';
-  if (!over) return `<p class="pt-ask text-lg">${head}</p><p class="pt-sub">${sub}</p>${points}<div class="pt-acts">${btn('Next hand', 'next')}</div>`;
+  if (!over) return `${shout ? `<p class="pt-ask text-2xl">${shout}</p>` : ''}<p class="pt-ask text-lg">${head}</p><p class="pt-sub">${sub}</p>${points}<div class="pt-acts">${btn('Next hand', 'next')}</div>`;
 
   const won = s.game.getWinner() === teamOf(s.me);
   const [a, b] = s.game.getScores();
   const [us, them] = teamOf(s.me) === 0 ? [a, b] : [b, a];
   return `<p class="pt-ask text-2xl">${won ? `You win ${us} to ${them}!` : `They win ${them} to ${us}`}</p>
-    <p class="pt-sub">${head}. ${sub}</p>
+    <p class="pt-sub">${shout ? `${shout} ` : ''}${head}. ${sub}</p>
     <p class="pt-sub mt-1">${whoWasWho(s)}</p>
     <div class="pt-acts">${btn('Play again', 'again')}${btn('Change the bots', 'setup', '', 'plain')}</div>
     ${screen.awards?.length ? `<div class="pt-awards">${screen.awards.map(generateAwardCardHTML).join('')}</div>` : ''}`;

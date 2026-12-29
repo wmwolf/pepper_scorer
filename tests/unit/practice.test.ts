@@ -224,9 +224,10 @@ describe('practice game', () => {
       const mine = parseHand(cards);
       const rest = Array.from({ length: 24 }, (_, c) => c).filter(c => !mine.includes(c));
       const hand = startHand(4, false, [rest.slice(0, 6), mine, rest.slice(6, 12), rest.slice(12)]);
-      act(hand, { kind: 'bid', level: 4 }); // a double moon has no exchange
+      act(hand, { kind: 'bid', level: 3 });
       for (let i = 0; i < 3; i++) act(hand, { kind: 'bid', level: null });
       act(hand, { kind: 'trump', trump: 2 });
+      for (const kind of ['pass', 'discard'] as const) act(hand, { kind, card: hand.hands[kind === 'pass' ? 2 : 0][0] });
       return hint(nextDecision(hand)!, viewFor(hand, 2), [0, 0], () => 0.5).text;
     };
     expect(talkHint('KH 9H AD 10D 9D QC')).toBe(

@@ -155,7 +155,7 @@ export const METRICS: Record<string, Metric> = {
     value: d => maxOf(players(d).map(p => p.bidsWon)),
   },
   honeypot: {
-    label: 'Big Fours by one player', current: 2, candidates: [1, 2, 3],
+    label: 'Big Fours by one player', current: 1, candidates: [1, 2, 3],
     value: d => maxOf(players(d).map(p => p.bigFours)),
   },
   shoot_for_the_moons: {

@@ -19,6 +19,12 @@ export function sureStops(trumps: number[]): number {
   return n > guards ? 1 : 0;
 }
 
+/** Enough to beat a double moon whatever happens: a sure trump stop, or all four aces in no trump. */
+export function isBulletproof(hand: Card[], trump: number): boolean {
+  const suits = bySuit(hand, trump);
+  return trump === NO_TRUMP ? suits.filter(s => s[0] === ACE).length === 4 : sureStops(suits[trump]) > 0;
+}
+
 /** Say it plainly from this confidence up; from LONG up it is "long"; below that, keep quiet. */
 const PLAIN = 0.7;
 const LONG = 0.3;

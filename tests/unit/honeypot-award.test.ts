@@ -157,7 +157,7 @@ describe('Honeypot Award - Big Four Detection', () => {
     expect(honeypotAward!.winner).toBe('Charlie');
   });
 
-  it('should NOT award Honeypot if no player has 2+ Big Fours', () => {
+  it('awards Honeypot for a single Big Four, and nothing without one', () => {
     const players = ['Alice', 'Bob', 'Charlie', 'Diana'];
     const hands = [
       '114HP0', // Alice: Big Four #1 (only 1)
@@ -179,8 +179,10 @@ describe('Honeypot Award - Big Four Detection', () => {
     
     const honeypotAward = evaluateAward(honeypotDef, awardData);
 
-    // Should NOT award Honeypot since no one has 2+ Big Fours
-    expect(honeypotAward).toBeNull();
+    expect(honeypotAward?.winner).toBe('Alice');
+    expect(honeypotAward?.statDetails).toBe('Alice had 1 Big Four');
+    const none = trackAwardData(hands.slice(1), players, teams, finalScores, winner);
+    expect(evaluateAward(honeypotDef, none)).toBeNull();
   });
 
   it('should prioritize Honeypot as important award', () => {

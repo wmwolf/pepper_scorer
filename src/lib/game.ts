@@ -1,6 +1,7 @@
 // src/lib/game.ts
 
 import { escapeHtml as esc } from './html';
+import { isBigFour, isDoubleMoonSet } from './callouts';
 import { GameManager, getCurrentPhase, isPepperRound, calculateScore, isHandComplete } from './gameState';
 import { generateAwardCardHTML } from './awardCard';
 import { getPath } from './path-utils';
@@ -300,7 +301,7 @@ function trumpToString(trump: string): string {
 function hideAllControls() {
     ['player-controls', 'bid-controls', 'trump-controls',
      'decision-controls', 'tricks-controls', 'end-game-controls', 'waiting-panel',
-     'auction-controls'].forEach(id => {
+     'auction-controls', 'sayonara-button'].forEach(id => {
         const element = document.getElementById(id);
         if (element) element.classList.add('hidden');
     });
@@ -855,6 +856,7 @@ function showPhaseControls(gameManager: GameManager) {
                 button.classList.remove('hidden');
             });
             const bid = currentHand[2];
+            if (bid === 'D') document.getElementById('sayonara-button')?.classList.remove('hidden');
             if (bid != '4' && bid != 'P') {
                 document.getElementById('btn-pass-2')?.classList.add('hidden');
                 if (bid != '5') {
@@ -868,6 +870,8 @@ function showPhaseControls(gameManager: GameManager) {
         case 'tricks': {
             const controls = document.getElementById('tricks-controls');
             if (controls) controls.classList.remove('hidden');
+            // Clubs skip the play-or-fold question, so this is the only chance to say it.
+            if (currentHand[2] === 'D' && currentHand[3] === 'C') document.getElementById('sayonara-button')?.classList.remove('hidden');
             const bidder = gameManager.state.players[parseInt(currentHand[1] || '1') - 1];
             // If the bid is clubs, the defenders must play
             if (currentHand[3] === 'C') {
@@ -987,6 +991,50 @@ function setupTricksButtons(gameManager: GameManager, updateUI: () => void) {
             }
         });
     });
+}
+
+// "Sayonara!": a defender with a sure stop against a double moon. Outside clubs it also records "play".
+function setupSayonaraButton(gameManager: GameManager, updateUI: () => void) {
+    document.getElementById('sayonara-button')?.addEventListener('click', () => {
+        shout('Sayonara!', 'That double moon is going down.');
+        if (getCurrentPhase(gameManager.getCurrentHand()) === 'decision') {
+            gameManager.addHandPart('P');
+            updateUI();
+        }
+    });
+}
+
+// A big, brief call-out over everything else. Never blocks a tap.
+function shout(title: string, detail: string) {
+    document.getElementById('pepper-shout')?.remove();
+    const box = document.createElement('div');
+    box.id = 'pepper-shout';
+    box.setAttribute('role', 'status');
+    box.className = 'fixed inset-x-4 top-1/4 z-[1002] mx-auto max-w-md rounded-2xl bg-purple-700 px-6 py-5 text-center text-white shadow-2xl pointer-events-none';
+    const heading = document.createElement('p');
+    heading.className = 'text-4xl font-extrabold';
+    heading.textContent = title;
+    const line = document.createElement('p');
+    line.className = 'mt-1 text-base';
+    line.textContent = detail;
+    box.append(heading, line);
+    document.body.appendChild(box);
+    if (!window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+        box.animate([{ transform: 'scale(0.5)', opacity: 0 }, { transform: 'scale(1.08)', opacity: 1 }, { transform: 'scale(1)' }], { duration: 350, easing: 'ease-out' });
+    }
+    setTimeout(() => box.remove(), 3000);
+}
+
+// Shout when a hand finishes in style. Works from the hands, so every device following the game sees it.
+let finishedHands: number | null = null;
+function callOutFinishedHand(gameManager: GameManager) {
+    const done = gameManager.state.hands.filter(isHandComplete);
+    const before = finishedHands;
+    finishedHands = done.length;
+    if (before === null || done.length !== before + 1) return; // first look at the game, or an undo
+    const hand = done[done.length - 1] ?? '';
+    if (isBigFour(hand)) shout('Big four!', `${gameManager.state.players[Number(hand[1]) - 1] ?? 'The bidder'} took every trick on a 4.`);
+    else if (isDoubleMoonSet(hand)) shout('Sayonara!', 'The double moon goes down.');
 }
 
 // A transient bottom-center toast for gating notices ("Only the host can undo", etc.). Self-removing.
@@ -1440,6 +1488,7 @@ export function startGameplay(gameData: Record<string, unknown>) {
 
         renderOverrideBar(gameManager);
         showPhaseControls(gameManager);
+        callOutFinishedHand(gameManager);
 
         // On a real state advance (the hand string changed) in an in-progress game, scroll the
         // decision area into view. Skip the first render and completed games (the victory screen
@@ -1507,6 +1556,7 @@ export function startGameplay(gameData: Record<string, unknown>) {
         setupBidButtons(gameManager, updateUI);
         setupDecisionButtons(gameManager, updateUI);
         setupTricksButtons(gameManager, updateUI);
+        setupSayonaraButton(gameManager, updateUI);
         setupUndoButton(gameManager, updateUI);
         setupMultiplayerControls(gameManager, updateUI);
         
