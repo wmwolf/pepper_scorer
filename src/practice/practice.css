@@ -54,7 +54,8 @@
   background: #fff; color: #111827; border: 1px solid #9ca3af; line-height: 1; user-select: none; padding: 0;
 }
 .pc b { font-size: calc(var(--card-w) * .47); font-weight: 700; letter-spacing: -.04em; }
-.pc span { font-size: calc(var(--card-w) * .47); margin-top: calc(var(--card-w) * .04); }
+.pt-suit { display: inline-block; width: 1em; height: 1em; vertical-align: -.12em; }
+.pc .pt-suit { width: calc(var(--card-w) * .4); height: calc(var(--card-w) * .4); margin-top: calc(var(--card-w) * .06); }
 .pc.red { color: #c81e1e; }
 .pc small { position: absolute; inset: auto 0 calc(var(--card-w) * -.02); font-size: .625rem; font-weight: 600; padding: .1rem 0; background: #fde68a; color: #1f2937; border-radius: 0 0 calc(var(--card-w) * .09) calc(var(--card-w) * .09); text-align: center; }
 .pc.small { --card-w: min(8.5vw, 2.6rem); }

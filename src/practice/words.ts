@@ -8,8 +8,6 @@ export const SUIT_WORDS = ['clubs', 'diamonds', 'spades', 'hearts'];
 /** "heart", for one card. */
 export const SUIT_WORD = SUIT_WORDS.map(w => w.slice(0, -1));
 export const TRUMP_WORDS = [...SUIT_WORDS, 'no trump'];
-/** U+FE0E asks for the plain glyph rather than an emoji. */
-export const SUIT_SIGNS = ['♣\uFE0E', '♦\uFE0E', '♠\uFE0E', '♥\uFE0E'];
 
 /** By bid level: 4, 5, 6, moon, double moon. */
 export const BID_WORDS = ['4', '5', '6', 'moon', 'double moon'];

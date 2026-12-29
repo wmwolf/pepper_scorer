@@ -10,7 +10,7 @@ import type { Hint } from './hints';
 import { describePlayer } from './table';
 import { handNumber, myDecision, myView, onlyMove, outcome, partnerAdvice, partnerCards, sittingOut, type Session } from './session';
 import {
-  BID_WORDS, NUMBER_WORDS, RANK_SHORT, SUIT_SIGNS, SUIT_WORDS, TRUMP_WORDS, aBid, bower, cardWords, isRed, list, plural, printedSuit,
+  BID_WORDS, NUMBER_WORDS, RANK_SHORT, SUIT_WORDS, TRUMP_WORDS, aBid, bower, cardWords, isRed, list, plural, printedSuit,
 } from './words';
 
 export type Award = Parameters<typeof generateAwardCardHTML>[0];
@@ -33,13 +33,26 @@ const nameOf = (s: Session, seat: number): string => (seat === s.me ? 'You' : es
 /** "You lead" / "Gus leads". */
 const does = (s: Session, seat: number, verb: string): string => `${nameOf(s, seat)} ${verb}${seat === s.me ? '' : 's'}`;
 
+/**
+ * Suits are drawn, not typed: phones take ♥ and ♣ from different fonts, at very different sizes.
+ * In suit order (clubs, diamonds, spades, hearts), each filling the same 24-unit box.
+ */
+const SUIT_SHAPES = [
+  'M12 2a4.8 4.8 0 0 1 4.2 7.1 4.8 4.8 0 1 1-2.9 7.5c.2 2.2.9 4 2.2 5.4h-7c1.3-1.4 2-3.2 2.2-5.4a4.8 4.8 0 1 1-2.9-7.5A4.8 4.8 0 0 1 12 2z',
+  'M12 2l8 10-8 10-8-10z',
+  'M12 2c6.3 5.2 9.4 8.3 9.4 11.8a4.6 4.6 0 0 1-8.1 2.9c.2 2.1.9 3.9 2.2 5.3h-7c1.3-1.4 2-3.2 2.2-5.3a4.6 4.6 0 0 1-8.1-2.9C2.6 10.3 5.7 7.2 12 2z',
+  'M12 22C5.2 16.2 2 12.6 2 8.300A5.3 5.3 0 0 1 12 5.7 5.3 5.3 0 0 1 22 8.300C22 12.6 18.8 16.2 12 22z',
+];
+const suitSvg = (suit: number): string =>
+  `<svg class="pt-suit" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="${SUIT_SHAPES[suit]}"/></svg>`;
+
 function cardHtml(card: Card, trump: number | null, cls = '', attrs = ''): string {
   const suit = printedSuit(card);
   const b = bower(card, trump);
   const tag = attrs.includes('data-do') ? 'button' : 'div';
   const role = tag === 'div' ? 'role="img" ' : 'type="button" ';
   return `<${tag} class="pc ${isRed(suit) ? 'red' : ''} ${cls}" ${role}aria-label="${cardWords(card, trump)}" ${attrs}>`
-    + `<b>${RANK_SHORT[card % 6]}</b><span aria-hidden="true">${SUIT_SIGNS[suit]}</span>${b ? `<small>${b}</small>` : ''}</${tag}>`;
+    + `<b>${RANK_SHORT[card % 6]}</b>${suitSvg(suit)}${b ? `<small>${b}</small>` : ''}</${tag}>`;
 }
 
 /** Trump first, then suits with colors alternating, high to low. */
@@ -174,7 +187,7 @@ function decisionHtml(s: Session, d: Decision, screen: Screen): string {
         + d.levels.map(l => btn(BID_WORDS[l].replace(/^./, c => c.toUpperCase()), 'bid', l, t(tip?.kind === 'bid' && tip.level === l))).join(''));
     case 'trump':
       return ask(h.pepper ? 'You take pepper. What\'s trump?' : 'You won the bid. What\'s trump?') + acts(
-        [3, 0, 1, 2].map(x => btn(`${SUIT_SIGNS[x]} ${SUIT_WORDS[x].replace(/^./, c => c.toUpperCase())}`, 'trump', x,
+        [3, 0, 1, 2].map(x => btn(`${suitSvg(x)} ${SUIT_WORDS[x].replace(/^./, c => c.toUpperCase())}`, 'trump', x,
           `suit ${isRed(x) ? 'red' : ''} ${t(tip?.kind === 'trump' && tip.trump === x)}`)).join('')
         + btn('No trump', 'trump', NO_TRUMP, `suit ${t(tip?.kind === 'trump' && tip.trump === NO_TRUMP)}`));
     case 'pass': case 'discard': {
