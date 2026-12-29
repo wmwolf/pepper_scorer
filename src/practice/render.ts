@@ -5,7 +5,7 @@ import { isBigFour } from '../lib/callouts';
 import { isHandComplete } from '../lib/gameState';
 import { escapeHtml as esc } from '../lib/html';
 import { generateAwardCardHTML } from '../lib/awardCard';
-import { historyHtml, scoreColor, scoreRowsHtml, teamHeading } from '../lib/scoreLog';
+import { bidToString, historyHtml, scoreColor, scoreRowsHtml, teamHeading, trumpToString } from '../lib/scoreLog';
 import { NO_TRUMP, SUIT_OF, POWER, type Card } from '../sim/cards';
 import { handCode, nextDecision, partnerOf, seatAfter, teamOf, type Decision, type HandState } from '../sim/hand';
 import { isBulletproof, say, type Talk } from '../sim/talk';
@@ -37,8 +37,8 @@ export interface Screen {
   peeked: boolean;
   /** The finished hand's review, once there is one. */
   review: Review | null;
-  /** "This looks wrong" was tapped: copied, or the text to copy by hand if the browser wouldn't. */
-  report: 'copied' | { text: string } | null;
+  /** The "..." menu is open, or "This looks wrong" was tapped in it: copied, or the text to copy by hand if the browser wouldn't. */
+  report: 'menu' | 'copied' | { text: string } | null;
   /** What the last draw changed, for effects that play once: a trick picked up, or a hand finished. */
   just: 'trick' | 'hand' | null;
   /** The seat that has just acted, so what it said can catch the eye. */
@@ -136,7 +136,7 @@ function seatHtml(s: Session, screen: Screen, seat: number, where: 'left' | 'top
   const partnerSitsOut = h.play === true && h.bidder > 0 && seat === partnerOf(h.bidder) && turn !== seat && nextDecision(h)?.kind === 'card';
   const open = seat === h.bidder ? partnerCards(s) : null;
   const cards = open
-    ? `<div class="flex gap-1">${sortHand(open, h.trump).map(c => cardHtml(c, h.trump, 'small')).join('')}</div>`
+    ? `<div class="pt-open">${sortHand(open, h.trump).map(c => cardHtml(c, h.trump, 'small')).join('')}</div>`
     : partnerSitsOut ? '<div class="pt-backs" aria-hidden="true"></div>'
       : `<div class="pt-backs" role="img" aria-label="${plural(h.hands[seat - 1].length, 'card')}">${'<i></i>'.repeat(h.hands[seat - 1].length)}</div>`;
   const thinking = turn === seat && nextDecision(h)?.kind !== 'card';
@@ -145,26 +145,24 @@ function seatHtml(s: Session, screen: Screen, seat: number, where: 'left' | 'top
     : partnerSitsOut ? '<span class="quiet">Sitting out</span>' : '';
   return `<div class="pt-seat ${where} ${turn === seat ? 'turn' : ''} ${partnerSitsOut ? 'out' : ''}">
     <div class="pt-who"><span class="pt-name">${nameOf(s, seat)}</span>${chips(s, seat)}</div>
-    ${cards}<div class="pt-said">${speech}</div></div>`;
+    ${cards}${open ? '' : `<div class="pt-said">${speech}</div>`}</div>`;
 }
-
-const contractWords = (s: Session): string => {
-  const h = s.hand;
-  return `<span><strong>${h.pepper ? 'Pepper 4' : sentence(BID_WORDS[h.level])}${h.trump === null ? '' : `, ${TRUMP_WORDS[h.trump]}`}</strong> (${nameOf(s, h.bidder)})</span>`;
-};
 
 /** Six little cards: the bidder's tricks fill in from the left, the defenders' from the right. */
 const pile = (bidder: number, defenders: number): string => `<span class="pt-pile" aria-hidden="true">${
   Array.from({ length: 6 }, (_, i) => `<i class="${i < bidder ? 'b' : i >= 6 - defenders ? 'd' : ''}"></i>`).join('')}</span>`;
 
-/** The finished hand at a glance: the bid, and the card that won each trick. */
-function recapHtml(s: Session): string {
+/** Laid over the middle of the table once a played hand ends: the card that won each trick, and any call-out. */
+function recapHtml(s: Session, screen: Screen): string {
   const h = s.hand;
-  if (h.bidder === 0) return '';
-  const taken = h.tricks.filter(t => t.winner !== h.bidder).length;
-  const tricks = h.play ? `<span>Bidder <strong>${h.tricks.length - taken}</strong> · Defenders <strong>${taken}</strong></span>` : '';
-  return `<div class="pt-recap"><div class="pt-info">${contractWords(s)}${tricks}</div>${h.play ? `<div class="pt-won" role="group" aria-label="Who won each trick">${
-    h.tricks.map(t => `<div class="${t.winner === h.bidder ? 'b' : ''}">${cardHtml(t.cards.find(c => c.seat === t.winner)!.card, h.trump, 'small')}<span>${nameOf(s, t.winner)}</span></div>`).join('')}</div>` : ''}</div>`;
+  if (!h.play) return '';
+  const o = outcome(s);
+  const shout = isBigFour(handCode(h)) ? 'A big four!' : [1, 2, 3, 4].some(x => sayonara(h, x)) ? 'Sayonara!'
+    : o.made && h.level >= 3 ? `${sentence(BID_WORDS[h.level])}!` : '';
+  const fresh = screen.just === 'hand' ? 'fresh' : '';
+  return `<div class="pt-recap ${fresh}">${shout ? `<p class="pt-shout ${fresh}">${shout}</p>` : ''}
+    <div class="pt-won" role="group" aria-label="Who won each trick">${h.tricks.map(t => `<div class="${t.winner === h.bidder ? 'b' : ''}">${
+      cardHtml(t.cards.find(c => c.seat === t.winner)!.card, h.trump, 'small')}<span>${nameOf(s, t.winner)}</span></div>`).join('')}</div></div>`;
 }
 
 function tableHtml(s: Session, screen: Screen): string {
@@ -181,27 +179,35 @@ function tableHtml(s: Session, screen: Screen): string {
   const pickedUp = screen.just === 'trick' && last && shown.length === 0
     ? `<div class="pt-pickup to-${where(last.winner)}" aria-hidden="true">${last.cards.map(p => cardHtml(p.card, h.trump, `at-${where(p.seat)} ${p.seat === last.winner ? '' : 'lost'}`)).join('')}</div>` : '';
 
-  const contract = h.bidder === 0 ? '<strong>Bidding</strong>'
-    : stillBidding(h) ? `<span><strong>High bid ${BID_WORDS[h.level]}</strong> (${nameOf(s, h.bidder)})</span>`
-    : contractWords(s);
-  const playing = h.play && (d === null || d.kind === 'card');
+  // The score card has the bid and trump; this has the high bid so far, then the tricks.
   const taken = h.tricks.filter(t => t.winner !== h.bidder).length;
-  const tricks = playing ? `<span>Bidder <strong>${h.tricks.length - taken}</strong> · Defenders <strong>${taken}</strong>${pile(h.tricks.length - taken, taken)}</span>`
-    : '';
+  const won = h.tricks.length - taken;
+  const info = stillBidding(h) ? (h.bidder === 0 ? '<span>No bids yet</span>' : `<span>High bid <strong>${BID_WORDS[h.level]}</strong> (${nameOf(s, h.bidder)})</span>`)
+    : h.play && (d === null || d.kind === 'card') ? `<span>Bidder <strong>${won}</strong> · Defenders <strong>${taken}</strong></span>${pile(won, taken)}` : '';
   const mine = saying(h)[s.me];
   return `<div class="pt-table" data-do="skip">
-    <div class="pt-info">${contract}${tricks}</div>
+    <div class="pt-info">${info}</div>
     ${seatHtml(s, screen, seatAfter(s.me, 1), 'left', turn)}
     ${seatHtml(s, screen, partnerOf(s.me), 'top', turn)}
     ${seatHtml(s, screen, seatAfter(s.me, 3), 'right', turn)}
     <div class="pt-trick">${trick}${pickedUp}</div>
     <div class="pt-me ${turn === s.me ? 'turn' : ''}"><span class="pt-name">You</span>${chips(s, s.me)}${mine
       ? `<span class="pt-said"><span class="${mine.quiet ? 'quiet' : ''}">${esc(mine.text)}</span></span>` : ''}</div>
+    ${d || screen.holding ? '' : recapHtml(s, screen)}
   </div>`;
+}
+
+/** Once the hand is over, what to do next goes where my cards were. */
+function nextHtml(s: Session): string {
+  const review = s.log?.actions.length ? btn('Review this hand', 'review', '', 'plain') : '';
+  return `<div class="pt-hand pt-next">${s.game.isGameComplete()
+    ? btn('Play again', 'again') + review + btn('Change the bots', 'setup', '', 'plain')
+    : btn('Next hand', 'next') + review}</div>`;
 }
 
 function handHtml(s: Session, screen: Screen): string {
   const h = s.hand;
+  if (!nextDecision(h) && !screen.holding) return nextHtml(s);
   if (!screen.peeked && (cardsDown(s) || (screen.settling && nextDecision(h)?.kind === 'bid'))) {
     return `<button type="button" class="pt-hand down" data-do="peek" aria-label="Your cards are face down. Look now.">${'<span class="pc back"></span>'.repeat(6)}</button>`;
   }
@@ -285,9 +291,9 @@ function decisionHtml(s: Session, d: Decision, screen: Screen): string {
       }
       const some = parts.some(([k]) => screen.talk[k] > 0);
       return ask('What stops do you have?', 'Tell your partner. The other team can hear you too.')
-        + `<div class="pt-talk">${parts.map(([k, label]) => `<button type="button" data-do="stop" data-arg="${k}" class="${screen.talk[k] ? 'some' : ''}"`
+        + `<div class="pt-stops"><div class="pt-talk">${parts.map(([k, label]) => `<button type="button" data-do="stop" data-arg="${k}" class="${screen.talk[k] ? 'some' : ''}"`
           + ` aria-label="${label}: ${screen.talk[k]}. Tap to add one.">${label}<b>${screen.talk[k]}</b></button>`).join('')}</div>`
-        + acts((some ? btn('Clear', 'clear', '', 'plain') : '') + btn(`Say "${say(screen.talk, h.trump)}"`, 'talk'));
+        + acts((some ? btn('Clear', 'clear', '', 'plain') : '') + btn(`Say "${say(screen.talk, h.trump)}"`, 'talk')) + '</div>';
     }
     case 'defend': {
       const partner = nameOf(s, partnerOf(s.me));
@@ -333,24 +339,17 @@ function resultHtml(s: Session, screen: Screen): string {
       sub = o.defenders === 0 ? 'The defenders took no tricks, so they lose the value of the bid.' : `The defenders took ${plural(o.defenders, 'trick')}.`;
     }
   }
-  const moon = h.play && o.made && h.level >= 3 ? `${sentence(BID_WORDS[h.level])}!` : '';
-  const caller = o.bidder > 0 && h.play && [1, 2, 3, 4].some(x => sayonara(h, x));
-  const shout = o.bidder > 0 && isBigFour(handCode(h)) ? 'A big four!' : caller ? 'Sayonara!' : moon;
-  const cheer = shout ? `<p class="pt-shout ${screen.just === 'hand' ? 'fresh' : ''}">${shout}</p>` : '';
-  const reviewButton = s.log?.actions.length ? btn('Review this hand', 'review', '', 'plain') : '';
   const signed = (n: number) => (n > 0 ? `+${n}` : n < 0 ? `−${-n}` : '0');
   const points = o.bidder > 0 ? `<p class="pt-ask mt-1">Your team ${signed(o.us)}, their team ${signed(o.them)}</p>` : '';
-  if (!over) return `${cheer}<p class="pt-ask text-lg">${head}</p><p class="pt-sub">${sub}</p>${points}<div class="pt-acts">${btn('Next hand', 'next')}${reviewButton}</div>${reviewPrompt(s, screen.review)}`;
+  if (!over) return `<p class="pt-ask text-lg">${head}</p><p class="pt-sub">${sub}</p>${points}${reviewPrompt(s, screen.review)}`;
 
   const won = s.game.getWinner() === teamOf(s.me);
   const [a, b] = s.game.getScores();
   const [us, them] = teamOf(s.me) === 0 ? [a, b] : [b, a];
   return `<p class="pt-ask text-2xl">${won ? `You win ${us} to ${them}!` : `They win ${them} to ${us}`}</p>
-    ${cheer}<p class="pt-sub">${head}. ${sub}</p>
+    <p class="pt-sub">${head}. ${sub}</p>
     <p class="pt-sub mt-1">${whoWasWho(s)}</p>
-    <div class="pt-acts">${btn('Play again', 'again')}${reviewButton}${btn('Change the bots', 'setup', '', 'plain')}</div>
-    ${reviewPrompt(s, screen.review)}
-    ${screen.awards?.length ? `<div class="pt-awards">${screen.awards.map(generateAwardCardHTML).join('')}</div>` : ''}`;
+    ${reviewPrompt(s, screen.review)}`;
 }
 
 /** Reveals the bots after the game, which is when "surprise me" pays off. */
@@ -386,13 +385,26 @@ function panelHtml(s: Session, screen: Screen): string {
     : `<p class="pt-sub">${exchangeNote(s)}</p>`}`;
 }
 
-function reportHtml(screen: Screen): string {
-  if (screen.report === 'copied') return '<p class="pt-foot" role="status">Copied. Paste it into a message and say what looked wrong.</p>';
-  if (screen.report) {
-    return `<div class="pt-report"><label for="pt-report">Copy this, and say what looked wrong:</label>
-      <textarea id="pt-report" readonly rows="5">${esc(screen.report.text)}</textarea></div>`;
-  }
-  return '<div class="pt-foot"><button type="button" class="pt-link" data-do="report">This looks wrong</button></div>';
+/** The "..." in the corner of the panel. What it opens floats over the page, so nothing moves. */
+function moreHtml({ report }: Screen): string {
+  const inside = report === null ? ''
+    : report === 'menu' ? '<button type="button" class="pt-link" data-do="report">This looks wrong</button>'
+      : report === 'copied' ? '<p role="status">Copied. Paste it into a message and say what looked wrong.</p>'
+        : `<label for="pt-report">Copy this, and say what looked wrong:</label>
+          <textarea id="pt-report" readonly rows="5">${esc(report.text)}</textarea>`;
+  return `<div class="pt-more"><button type="button" data-do="more" aria-label="More" aria-expanded="${report !== null}"><span aria-hidden="true">•••</span></button>${
+    inside && `<div class="pt-pop">${inside}</div>`}</div>`;
+}
+
+/** The middle of the score card: who is bidding, then the bid and trump, worded and drawn as the scorer does. */
+function statusHtml(s: Session): string {
+  const h = s.hand;
+  const d = nextDecision(h);
+  if (d?.kind === 'bid') return d.seat === s.me ? 'Your bid' : `${nameOf(s, d.seat)} is bidding`;
+  if (h.bidder === 0) return 'Everyone passed';
+  if (h.trump === null) return h.pepper ? `${does(s, h.bidder, 'take')} pepper` : `${nameOf(s, h.bidder)} bid ${bidToString('456MD'[h.level])}`;
+  return `<span role="img" aria-label="${nameOf(s, h.bidder)} bid ${BID_WORDS[h.level]}, ${TRUMP_WORDS[h.trump]}">${
+    nameOf(s, h.bidder)} bid ${bidToString('456MD'[h.level])} in ${trumpToString('CDSHN'[h.trump])}</span>`;
 }
 
 /** The scorer's history card, my team first. `held`: the hand has been scored but its last trick is still showing. */
@@ -426,17 +438,17 @@ export function gameHtml(s: Session, screen: Screen): string {
     const shown = held ? now - gain : now;
     return `<div class="pt-score ${side}"><h2>${esc(s.game.state.teams[team])}</h2><b class="${scoreColor(shown)}"${!held && gain ? ` data-from="${now - gain}"` : ''}>${shown}</b></div>`;
   };
-  const panel = `<div class="pt-panel" aria-live="polite">${panelHtml(s, screen)}</div>${reportHtml(screen)}`;
+  const awards = over && screen.awards?.length ? `<div class="pt-awards">${screen.awards.map(generateAwardCardHTML).join('')}</div>` : '';
+  const panel = `<div class="pt-panel" aria-live="polite">${moreHtml(screen)}${panelHtml(s, screen)}</div>`;
   return `<div class="pt">
     <div class="pt-bar">
       ${score(mine, 'us')}
-      <div class="pt-now"><span>Hand ${handNumber(s)}</span>
-        <button type="button" class="pt-menu" data-do="new">New game</button></div>
+      <div class="pt-now"><p>Hand ${handNumber(s)}<span class="pt-dealt">: ${nameOf(s, s.hand.dealer)} ${s.hand.dealer === s.me ? 'are' : 'is'} dealer</span></p><p class="pt-status">${statusHtml(s)}</p></div>
       ${score(1 - mine, 'them')}
     </div>
-    ${screen.review?.open && !screen.confirmingNew ? reviewHtml(s, screen.review) + reportHtml(screen) : `<div class="pt-play ${over ? 'over' : ''}">
-      <div class="pt-main">${over ? recapHtml(s) + panel : tableHtml(s, screen) + handHtml(s, screen)}</div>
-      <div class="pt-side">${over ? '' : panel}${historyCard(s, screen, held)}</div>
+    ${screen.review?.open && !screen.confirmingNew ? reviewHtml(s, screen.review, moreHtml(screen)) : `<div class="pt-play">
+      <div class="pt-main">${tableHtml(s, screen)}${handHtml(s, screen)}${panel}${awards}</div>
+      <div class="pt-side">${historyCard(s, screen, held)}</div>
     </div>`}
   </div>`;
 }

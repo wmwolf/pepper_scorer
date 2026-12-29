@@ -77,7 +77,10 @@ One person against three bots. Local only: never import Firebase or `game.ts` he
 - Call-outs: big fours and set double moons come from the hand string (`src/lib/callouts.ts`, shared with the scorer);
   "Sayonara!" in practice also needs a truly bulletproof stop (`isBulletproof` in `talk.ts`).
 - The "Game History" card is the scorer's: `src/lib/scoreLog.ts` draws it for both, and the newest-first setting is shared. The score
-  card, card style and page width copy `game.astro` too, so change them together. Scores wait until the last trick has been shown.
+  card, card style and page width copy `game.astro` too, so change them together. The card
+  carries the bid and trump; "New game" is in the navbar (`compact` in `navbar-with-pattern.astro`, run by `app.ts`). Scores wait until the last trick has been shown.
+- The table is the same size at every moment, results included: its rows have fixed heights in `practice.css`. When a hand ends, the winning
+  cards lie over the middle of it (`recapHtml`) and the buttons take the place of my cards, so nothing jumps.
 - `history.ts` is the record of a hand (deal, scores before, every action; logged in `submit`), and packs it into a `PEP1.` code.
   `npm run sim:hand -- <code>` replays one with every seat's choices judged. Changing what an action holds means a new tag.
 - `review.ts` judges a choice against the hint by playing both out over deals that fit what THAT SEAT could see; `reviewView.ts` draws it.
@@ -86,7 +89,7 @@ One person against three bots. Local only: never import Firebase or `game.ts` he
   in the chance of winning the game), never for a choice a hint suggested: keep it rare, or people will stop reading it.
 - Every redraw rebuilds the page, so an effect that plays once is keyed to `screen.moved` or `screen.just`, which `draw` clears.
   Effects are CSS, fit inside the existing pauses and never delay a tap; with reduced motion they don't run at all.
-- "This looks wrong" (`report.ts`) copies the hand for debugging. It's temporary; the top of that file says what to remove.
+- "This looks wrong" (`report.ts`, under the "..." in the panel) copies the hand for debugging. It's temporary; the top of that file says what to remove.
 
 ### Bot Simulator (`src/sim/`: award QA, and the rules and bots behind practice mode)
 Deals real cards and plays full games/series through the production `GameManager`, to see how often each

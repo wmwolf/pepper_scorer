@@ -1,5 +1,6 @@
 // "This looks wrong": the hand as text to paste into a message, for tracking down odd bot plays and hints.
-// A stopgap while the bots settle down. To remove it: this file, and what mentions `report` in app.ts and render.ts.
+// A stopgap while the bots settle down. To remove it: this file, and what mentions `report` in app.ts and render.ts
+// (the "..." menu, `moreHtml`, holds nothing else so far).
 
 import { encodeHand } from './history';
 import { handNumber, type Session } from './session';

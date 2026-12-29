@@ -151,10 +151,11 @@ describe('practice game', () => {
         expect(gameHtml(s, { ...screen, peeked: true })).not.toContain('pc back');
       } else expect(html).not.toContain('pc back');
       if (myDecision(s) || h.trump !== null || h.bids.some(b => b.seat === s.me)) expect(cardsDown(s)).toBe(false);
-      // The bid is marked on the table once it's won; afterwards the recap says it, with who won each trick.
+      // The bid is marked on the table once it's won, and stays there with the recap of who won each trick.
       const d = nextDecision(h);
-      expect(html.includes('pt-chip')).toBe(d !== null && h.bidder > 0 && d.kind !== 'bid');
-      expect(html.includes('pt-recap')).toBe(d === null && h.bidder > 0);
+      expect(html.includes('pt-chip')).toBe(h.bidder > 0 && d?.kind !== 'bid');
+      expect(html).toContain('pt-table'); // it stays put from the deal to the result
+      expect(html.includes('pt-recap')).toBe(d === null && h.play === true);
       if (!d && h.play) expect(html.match(/class="pc /g)).toHaveLength(6);
       if (nextDecision(h)?.kind === 'bid') expect(html).not.toContain('the bid with');
     });

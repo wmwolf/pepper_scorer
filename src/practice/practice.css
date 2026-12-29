@@ -13,35 +13,44 @@
 .pt-score h2 { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: .875rem; font-weight: 500; }
 .pt-score b { display: block; font-size: 1.5rem; font-weight: 700; font-variant-numeric: tabular-nums; }
 .pt-now { display: flex; flex-direction: column; align-items: center; font-size: .875rem; color: #4b5563; }
-.pt-menu { padding: .15rem .6rem; border-radius: .375rem; color: #1d4ed8; white-space: nowrap; }
-.pt-menu:hover { background: #dbeafe; }
+.pt-now p { max-width: 100%; white-space: nowrap; }
+.pt-status { font-size: 1rem; font-weight: 500; color: #374151; }
+.pt-dealt { display: none; }
 
-/* The table and my cards; then what to do, and the history */
+/* The table, my cards and what to do; then the history */
 :is(.pt-play, .pt-main, .pt-side) { display: flex; flex-direction: column; gap: .5rem; min-width: 0; }
 .pt-play > div { width: 100%; }
 
 /* The table */
 .pt-table {
   position: relative; display: grid; gap: .15rem .25rem; padding: .4rem .5rem; border-radius: .5rem; background: var(--felt); box-shadow: var(--edge); color: #fff;
-  grid-template: 'info info info' auto 'top top top' auto 'left mid right' 1fr 'me me me' auto / minmax(0, 1fr) auto minmax(0, 1fr);
+  /* Every row has a fixed height, so the table stays the same size from the deal to the result. */
+  grid-template: 'info info info' 1.25rem 'top top top' 4.9rem 'left mid right' auto 'me me me' 1.7rem / minmax(0, 1fr) auto minmax(0, 1fr);
 }
-.pt-info { grid-area: info; display: flex; justify-content: space-between; gap: .75rem; font-size: .85rem; }
-.pt-info > :last-child:not(:first-child) { position: relative; text-align: right; white-space: nowrap; }
-/* Hangs in the empty corner beside my partner, so the table is no taller. */
-.pt-pile { position: absolute; top: 100%; right: 0; display: flex; gap: .15rem; margin-top: .2rem; }
+.pt-info { grid-area: info; display: flex; justify-content: space-between; gap: .5rem; font-size: .85rem; white-space: nowrap; }
+.pt-info > :first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.pt-pile { display: flex; align-items: center; gap: .15rem; }
 .pt-pile i { width: .6rem; height: .75rem; border-radius: .12rem; border: 1px solid rgb(255 255 255 / .45); }
 .pt-pile i.b { background: #fbbf24; border-color: #fbbf24; }
 .pt-pile i.d { background: #fff; border-color: #fff; }
-/* The finished hand at a glance */
-.pt-recap { padding: .5rem .6rem; border-radius: .5rem; background: var(--felt); box-shadow: var(--edge); color: #fff; }
-.pt-recap .pt-info:only-child { justify-content: center; }
-.pt-won { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: .25rem; margin-top: .5rem; }
+/* The finished hand at a glance, over the middle of the table */
+/* From below my partner to just above me. The winners' names stand in for the players at the sides. */
+.pt-recap { position: absolute; inset: 5.9rem .4rem 2.2rem; display: flex; flex-direction: column; justify-content: center; padding: .3rem .4rem; border-radius: .5rem; background: rgb(5 38 25 / .7); }
+.pt-table:has(.pt-recap) :is(.pt-seat.left, .pt-seat.right) { visibility: hidden; }
+.pt-recap.fresh { animation: pt-fade .3s ease-out; }
+@keyframes pt-fade { from { opacity: 0; } }
+.pt-won { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: .25rem; }
 .pt-won > div { display: flex; flex-direction: column; align-items: center; gap: .2rem; min-width: 0; font-size: .75rem; }
-.pt-won .pc { --card-w: min(11vw, 3.2rem); }
+.pt-won .pc { --card-w: min(11vw, 3.6rem); }
 .pt-won span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pt-won .b span { color: #fde68a; font-weight: 600; }
 .pt-seat { display: flex; flex-direction: column; align-items: center; gap: .2rem; min-width: 0; align-self: center; }
-.pt-seat.top { grid-area: top; }
+.pt-seat.top { grid-area: top; align-self: start; }
+/* Taller than their row when names or stops wrap, which mustn't stretch it. */
+:is(.pt-seat.left, .pt-seat.right) { margin-block: -2rem; }
+/* My partner's cards, once I'm sitting out: they fill the space of the backs and the speech. */
+.pt-open { display: flex; gap: .25rem; }
+.pt-open .pc { --card-w: min(8.5vw, 2.2rem); }
 .pt-seat.left { grid-area: left; }
 .pt-seat.right { grid-area: right; }
 .pt-who { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: .1rem .3rem; max-width: 100%; }
@@ -114,6 +123,7 @@
 .pc.small small { display: none; }
 
 .pt-hand { display: flex; justify-content: center; gap: min(1.2vw, .5rem); padding-top: .6rem; min-height: calc(var(--card-w) * 1.36 + .6rem); }
+.pt-next { flex-wrap: wrap; align-items: center; align-content: center; gap: .4rem; }
 .pt-hand.down { width: 100%; cursor: pointer; }
 .pt-hand .pc { transition: translate .12s; }
 .pt-hand button.pc { cursor: pointer; }
@@ -125,10 +135,11 @@
 
 /* What to do now */
 .pt-panel { background: #fff; border-radius: .5rem; padding: .5rem .75rem; box-shadow: var(--card-shadow); min-height: 7.2rem; }
-.pt-shout { font-size: 1.75rem; line-height: 1.2; font-weight: 800; text-align: center; color: #b45309; }
+.pt-shout { margin-bottom: .3rem; font-size: 1.5rem; line-height: 1.2; font-weight: 800; text-align: center; color: #fbbf24; }
 .pt-shout.fresh { animation: pt-loud .7s ease-out; }
-.pt-ask { font-weight: 600; color: #111827; text-align: center; }
-.pt-sub { color: #4b5563; font-size: .9rem; text-align: center; }
+/* Words on the left, buttons in the middle. */
+.pt-ask { font-weight: 600; color: #111827; }
+.pt-sub { color: #4b5563; font-size: .9rem; }
 .pt-acts { display: flex; flex-wrap: wrap; justify-content: center; gap: .4rem; margin-top: .5rem; }
 .pt-btn { min-height: 2.75rem; min-width: 3.25rem; padding: .4rem .9rem; border-radius: .5rem; background: #2563eb; color: #fff; font-weight: 600; }
 .pt-btn:hover { background: #1d4ed8; }
@@ -145,8 +156,17 @@
 .pt-foot label { display: flex; align-items: center; gap: .4rem; min-height: 2rem; }
 .pt-link { color: #1d4ed8; font-weight: 600; min-height: 2rem; padding: 0 .4rem; }
 
-.pt-report { font-size: .9rem; color: #4b5563; }
-.pt-report textarea { width: 100%; padding: .4rem; border: 1px solid #9ca3af; border-radius: .4rem; background: #fff; color: #111827; font: .75rem monospace; }
+/* The "..." menu */
+.pt-panel { position: relative; }
+.pt-more { position: absolute; top: 0; right: 0; }
+.pt-more + * { padding-inline-end: 2rem; }
+.pt-more + .pt-steps { padding-inline-start: 2rem; }
+.pt-more > button { display: grid; place-items: center; width: 2.75rem; height: 2.25rem; }
+.pt-more > button span { padding: .1rem .35rem; border-radius: 1rem; background: #f3f4f6; color: #6b7280; font-size: .5rem; line-height: 1.6; letter-spacing: .08em; }
+.pt-more > button:is(:hover, [aria-expanded=true]) span { background: #e5e7eb; color: #374151; }
+.pt-pop { position: absolute; z-index: 10; top: 2.1rem; right: .4rem; width: max-content; max-width: min(18rem, 80vw); padding: .3rem .6rem; border-radius: .5rem; border: 1px solid #d1d5db; background: #fff; box-shadow: 0 4px 12px rgb(0 0 0 / .15); color: #374151; font-size: .9rem; }
+.pt-pop textarea { display: block; width: 16rem; max-width: 100%; margin: .3rem 0; padding: .4rem; border: 1px solid #9ca3af; border-radius: .4rem; background: #fff; color: #111827; font: .75rem monospace; }
+
 .pt-review { display: flex; flex-direction: column; gap: .5rem; max-width: 40rem; width: 100%; margin: 0 auto; }
 .pt-review .pt-ask, .pt-review .pt-why { text-wrap: pretty; }
 .pt-board { display: grid; gap: .3rem; padding: .5rem; border-radius: .5rem; background: var(--felt); box-shadow: var(--edge); color: #fff; }
@@ -177,8 +197,10 @@ html.dark .pt-choice b { color: #4ade80; }
 html.dark .pt-choice.slip b { color: #fbbf24; }
 html.dark .pt-choice.mistake b { color: #f87171; }
 html.dark .pt-why { color: #d1d5db; }
-html.dark .pt-report { color: #b8c0cb; }
-html.dark .pt-report textarea { background: #111827; color: #e5e7eb; }
+html.dark .pt-more > button span { background: #374151; color: #b8c0cb; }
+html.dark .pt-more > button:is(:hover, [aria-expanded=true]) span { background: #4b5563; color: #f3f4f6; }
+html.dark .pt-pop { background: #111827; border-color: #4b5563; color: #d1d5db; }
+html.dark .pt-pop textarea { background: #1f2937; color: #e5e7eb; }
 
 .pt-talk { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: .4rem; max-width: 26rem; margin: .6rem auto 0; }
 .pt-talk button { display: flex; flex-direction: column; align-items: center; padding: .35rem .2rem; border-radius: .5rem; border: 1px solid #9ca3af; color: #111827; font-weight: 600; min-height: 3.1rem; font-size: .9rem; }
@@ -186,16 +208,15 @@ html.dark .pt-report textarea { background: #111827; color: #e5e7eb; }
 .pt-talk button.some { border-color: #2563eb; background: #dbeafe; }
 .pt-talk button.some b { color: #1d4ed8; }
 
-.pt-awards { display: grid; gap: 1rem; margin-top: 1rem; grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr)); }
+.pt-awards { display: grid; gap: 1rem; grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr)); }
 
 /* Dark mode. Playing cards stay white, like real ones. */
 html.dark :is(.pt-bar, .pt-panel) { background: #1f2937; color: #e5e7eb; }
 html.dark .pt-now { color: #b8c0cb; }
-html.dark .pt-shout { color: #fbbf24; }
+html.dark .pt-status { color: #d1d5db; }
 html.dark .pt-ask { color: #f3f4f6; }
 html.dark :is(.pt-sub, .pt-foot) { color: #b8c0cb; }
-html.dark :is(.pt-menu, .pt-link) { color: #93c5fd; }
-html.dark .pt-menu:hover { background: #1e3a5f; }
+html.dark .pt-link { color: #93c5fd; }
 html.dark .pt { --felt: radial-gradient(ellipse at 50% 45%, #155c3d, #0f4a31 55%, #0a3522); }
 html.dark .pc { background: #f3f4f6; }
 html.dark .pc.trump { background: #fde68a; }
@@ -212,28 +233,44 @@ html.dark .pt-talk button { color: #f3f4f6; border-color: #6b7280; }
 html.dark .pt-talk button.some { background: #1e3a5f; border-color: #60a5fa; }
 html.dark .pt-talk button.some b { color: #93c5fd; }
 
-/* Wide screens: the scorer's width and columns, with the panel and history beside the table. */
+/* Phones held upright: one column, with the awards after the result. */
+@media (max-width: 899px) and (min-height: 501px), (max-width: 899px) and (orientation: portrait) {
+  :is(.pt-main, .pt-side) { display: contents; }
+  .pt-awards { order: 1; }
+  .pt-history { order: 2; }
+}
+/* Wide screens: the scorer's width and columns, with the history on the right. On a short screen the cards
+   shrink, so that the panel under them stays in view. */
 @media (min-width: 900px) and (min-height: 501px) {
-  .pt { --card-w: 5rem; max-width: 70rem; gap: 1rem; }
+  .pt { --card-w: clamp(3.5rem, 9.5vh, 5rem); max-width: 70rem; gap: .75rem; }
+  .pt-trick { --card-w: clamp(3.1rem, 7.4vh, 4.4rem); }
+  .pt-won .pc { --card-w: 3rem; }
   .pt-play { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 1rem; align-items: start; }
-  .pt-side { gap: 1rem; }
-  .pt-bar { padding: .75rem 1.5rem; }
-  .pt-score h2 { font-size: 1.125rem; }
+  .pt-hand { padding-top: .25rem; min-height: calc(var(--card-w) * 1.36 + .25rem); }
+  .pt-bar { padding: .5rem 1.5rem; }
+  .pt-score h2, .pt-status { font-size: 1.125rem; }
   .pt-score b { font-size: 1.875rem; }
   .pt-now { font-size: 1rem; }
-  .pt-panel { padding: 1rem 1.5rem; min-height: 10rem; }
+  .pt-dealt { display: inline; }
+  .pt-panel { padding: .75rem 1.5rem; }
   .pt-history { padding: 1.5rem; }
+  .pt-stops { display: flex; justify-content: center; align-items: center; gap: 1rem; margin-top: .5rem; }
+  .pt-stops > * { margin: 0; }
+  .pt-talk { grid-auto-columns: 5.5rem; }
 }
 /* Landscape phones */
 @media (max-height: 500px) and (orientation: landscape) {
   .pt { --card-w: min(7.4vw, 3.6rem); }
   .pt-trick { --card-w: min(5.6vw, 2.7rem); }
   .pt-play { display: grid; grid-template-columns: minmax(0, 1fr) minmax(15rem, 40%); align-items: start; }
+  :is(.pt-main, .pt-side) { display: contents; }
+  :is(.pt-table, .pt-hand) { grid-column: 1; }
+  .pt-panel { grid-area: 1 / 2 / span 2; }
+  .pt-play > div > :is(.pt-awards, .pt-history) { grid-column: 1 / -1; }
   .pt-hand { padding-top: .3rem; }
-  .pt-play.over { grid-template-columns: 1fr; }
   :is(.pt-score, .pt-now) { display: flex; flex-direction: row; align-items: baseline; gap: .5rem; }
   .pt-score.them { justify-content: flex-end; }
   .pt-score b { font-size: 1.125rem; }
 }
-@media (max-width: 380px) { .pt-bar { padding-inline: .5rem; } .pt-score h2 { font-size: .75rem; } }
+@media (max-width: 380px) { .pt-bar { padding-inline: .5rem; } .pt-score h2 { font-size: .75rem; } .pt-status { font-size: .8rem; } .pt-more + .pt-steps { padding-inline-start: 0; } }
 @media (prefers-reduced-motion: reduce) { .pt * { animation: none !important; transition: none !important; } }
