@@ -2,7 +2,8 @@
 
 import { describe, it, expect } from 'vitest';
 import { seededRng } from '@/lib/awardRng';
-import { act, nextDecision, partnerOf, type HandState } from '@/sim/hand';
+import { parseHand } from '@/sim/cards';
+import { act, nextDecision, partnerOf, startHand, viewFor, type HandState } from '@/sim/hand';
 import { hint } from '@/practice/hints';
 import { gameHtml, type Screen } from '@/practice/render';
 import { SKILLS, STYLES, describePlayer, readChoices, type Choices, type SkillName, type StyleName } from '@/practice/table';
@@ -157,5 +158,15 @@ describe('practice game', () => {
       expect(readChoices(bad)).toEqual(Array(3).fill({ skill: 'regular', style: 'balanced' }));
     }
     expect(describePlayer({ skill: 'expert', style: 'aggressive' })).toBe('an aggressive expert');
+  });
+
+  it('explains why a long suit with no bower is not the call', () => {
+    const mine = parseHand('AH QH 10H 9H 9C KS');
+    const rest = Array.from({ length: 24 }, (_, c) => c).filter(c => !mine.includes(c));
+    const hand = startHand(4, false, [mine, rest.slice(0, 6), rest.slice(6, 12), rest.slice(12)]);
+    const h = hint(nextDecision(hand)!, viewFor(hand, 1), [0, 0], () => 0.5);
+    expect(h.action).toEqual({ kind: 'bid', level: 0 });
+    expect(h.text).toContain('With no trump');
+    expect(h.text).toContain('a lot of hearts, but neither bower');
   });
 });

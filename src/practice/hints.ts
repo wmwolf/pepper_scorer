@@ -7,10 +7,10 @@
 import { decide, heardStops, playViewOf } from '../sim/bots';
 import { heuristicPlayer } from '../sim/cardplay';
 import { ACE, LEFT, NO_TRUMP, POWER, SUIT_OF, bySuit, trickValue, type Card, type Rng } from '../sim/cards';
-import { handTricks } from '../sim/evaluate';
+import { handTricks, hasBower } from '../sim/evaluate';
 import { partnerOf, teamOf, type Action, type Decision, type SeatView } from '../sim/hand';
 import { expertPlayer } from '../sim/solver';
-import { BID_POINTS, STEADY, TUNED, bestTrump } from '../sim/strategy';
+import { BID_POINTS, STEADY, TUNED, bestTrump, facingDefeat } from '../sim/strategy';
 import { announce, say } from '../sim/talk';
 import {
   BID_WORDS, NUMBER_WORDS, SUIT_WORD, SUIT_WORDS, TRICKS_NEEDED, TRUMP_WORDS, aBid, cardWords, list, plural, sentence,
@@ -59,7 +59,7 @@ function reason(action: Action, d: Decision, view: SeatView, scores: readonly [n
 
   switch (action.kind) {
     case 'bid': {
-      const call = bestTrump(hand, TUNED, STEADY, () => 0.5);
+      const call = bestTrump(hand, TUNED, STEADY, () => 0.5, facingDefeat({ us, them }));
       const worth = about(call.value);
       const calling = TRUMP_WORDS[call.trump];
       if (action.level === null) {
@@ -67,7 +67,8 @@ function reason(action: Action, d: Decision, view: SeatView, scores: readonly [n
           return 'Pass. Your partner\'s bid already wins the game if they make it.';
         }
         if (level === 4) return 'Pass. Nothing beats a double moon.';
-        return `Pass. Your best call is ${calling}, good for ${worth} with your partner's card. That isn't enough for ${aBid(level + 1)}.`;
+        return `Pass. Your best call is ${calling}, good for ${worth} with your partner's card. ${
+          call.value > TRICKS_NEEDED[level + 1] - 0.5 ? 'That\'s just short of' : 'That isn\'t enough for'} ${aBid(level + 1)}.${bowerless(hand, call.trump)}`;
       }
       if (action.level >= 3) {
         return `Bid ${aBid(action.level)}. With ${calling}, this hand has a real chance to take every trick.`;
@@ -77,16 +78,18 @@ function reason(action: Action, d: Decision, view: SeatView, scores: readonly [n
         : wins(them + (level >= 0 ? BID_POINTS[level] : 4), us)
           ? ' It\'s a stretch, but letting them have the bid could lose the game.'
           : ' It\'s a slight stretch, but worth the risk.';
-      return `Bid ${BID_WORDS[action.level]}. With ${calling}, your hand is good for ${worth}, counting the card your partner will pass you.${why}`;
+      return `Bid ${BID_WORDS[action.level]}. With ${calling}, your hand is good for ${worth}, counting the card your partner will pass you.${why}${bowerless(hand, call.trump)}`;
     }
     case 'trump': {
       const value = about(handTricks(hand, action.trump, false));
-      if (action.trump === NO_TRUMP) return `Call no trump. Your high cards are spread out, and are good for ${value}.`;
+      if (action.trump === NO_TRUMP) return `Call no trump. ${noTrumpReason(hand)} That's good for ${value} with your partner's card.${bowerless(hand, NO_TRUMP)}`;
       const held = hand.filter(c => SUIT_OF[action.trump][c] === action.trump);
       const bowers = held.filter(c => POWER[action.trump][c] > ACE).map(c => (POWER[action.trump][c] === 8 ? 'right' : 'left'));
       const including = bowers.length ? `, including the ${list(bowers)} bower${bowers.length > 1 ? 's' : ''}` : '';
       const clubs = action.trump === 0 ? ' The other team can\'t fold against clubs.' : '';
-      return `Call ${TRUMP_WORDS[action.trump]}. You'd have ${plural(held.length, 'trump')}${including}. That's good for ${value} with your partner's card.${clubs}`;
+      return `Call ${TRUMP_WORDS[action.trump]}. You'd have ${plural(held.length, 'trump')}${including}. That's good for ${value} with your partner's card.${clubs}`
+        + (bowers.length ? '' : view.pepper ? ' You wouldn\'t bid on a suit with no bower, but this time you have to call something.'
+          : ' Calling a suit with no bower is a gamble, but they\'re close to winning.');
     }
     case 'pass': {
       const power = POWER[trump][action.card];
@@ -137,6 +140,21 @@ function reason(action: Action, d: Decision, view: SeatView, scores: readonly [n
     }
     default: return '';
   }
+}
+
+/** Why the longest suit isn't the call: a learner sees four hearts and wonders. Empty when it doesn't apply. */
+function bowerless(hand: Card[], calling: number): string {
+  const suit = [0, 1, 2, 3].find(t => bySuit(hand, t)[t].length >= 4 && !hasBower(hand, t));
+  if (suit === undefined || calling === suit) return '';
+  return ` You have a lot of ${SUIT_WORDS[suit]}, but neither bower, and the other team probably has one or both.`;
+}
+
+function noTrumpReason(hand: Card[]): string {
+  const aces = bySuit(hand, NO_TRUMP).filter(s => s[0] === ACE);
+  const long = Math.max(0, ...aces.map(s => s.length));
+  if (long >= 3) return 'The bowers are just jacks, and once your ace is played, the other cards in that long suit can win too.';
+  if (aces.length > 1) return `You have ${NUMBER_WORDS[aces.length]} aces, and nobody can trump them.`;
+  return aces.length ? 'Your ace can\'t be trumped, and the bowers are just jacks.' : 'No suit is strong enough to be trump.';
 }
 
 function talkReason(hand: Card[], trump: number, words: string): string {

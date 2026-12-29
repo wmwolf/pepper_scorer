@@ -28,16 +28,34 @@ Count expected tricks for the trump you would call:
 
 | Holding | Before the exchange | Final six |
 | :-- | --: | --: |
-| Start from | 0.7 (partner's card) | -1.75 |
-| Right bower | 1.55 | 2.15 |
-| Left bower | 1.15 | 1.5 |
-| Trump ace / king / queen | 0.9 / 0.8 / 0.7 | 1.1 / 0.9 / 0.8 |
-| Trump 10 or 9 | 0.7 | 0.7 |
-| Side ace (with its king) | 0.7 (1.1) | 0.95 (1.3) |
-| Side king, guarded | 0.25 | 0.3 |
-| Side void | 0.2 | 0.5 |
+| Start: neither bower | 0 (partner's card included) | -2.4 |
+| Start: left / right / both | 0.6 / 1.0 / 1.7 | -1.75 / -1.6 / 0 |
+| Each trump, bowers included | 0.9 | about 1 |
+| Trump ace / king, extra | 0.2 / 0.1 | 0.4 / 0.1 |
+| Fourth trump / fifth trump, less | 0.2 / 0.3 | 0.3 / 0.55 |
+| Side ace (with its king) | 0.7 to 1.1 (0.3 more) | 0.95 (0.25 more) |
+| Side king, guarded | 0.25 | 0.35 |
+| Side void | 0.15 | 0.5 |
 
-No trump has its own weights: roughly 0.9 per ace, 0.65 more for ace-king (`evaluate.ts`).
+**A missing right bower cancels a trump.** Bill's rule of thumb, and the fit agrees: with the same number of
+trumps, holding the right instead of neither bower is worth one trick. A bower you don't hold is with an opponent
+two times in three.
+
+**No trump** starts at 1.45. An ace adds 0.9 alone or 1.2 in a suit of three, 2.1 in four and 3 in five, because the small
+cards behind it win once the suit is led out. The king under it adds 0.7 to 0.9 more.
+
+**Never call a suit without a bower** (`noBower`), unless it's a forced pepper bid or the other team is one bid from
+winning. Average net points for a hand with no bower and an ace-high suit, by what it bids:
+
+| Ace-high suit of | Other aces | 4 in the suit | 5 in the suit | 4 in no trump | 5 in no trump |
+| :-- | --: | --: | --: | --: | --: |
+| 3 | 1 | 0.0 | -3.0 | 1.9 | 0.1 |
+| 3 | 2 | 1.7 | -0.4 | 4.9 | 3.7 |
+| 4 | 0 | 0.3 | -3.3 | 2.1 | -0.2 |
+| 4 | 1 | 2.7 | 0.8 | 5.7 | 5.2 |
+
+The rule isn't free: it costs about 0.25 points of win rate. The exception it misses is four small trumps with a side
+ace, where a 4 gains 2.3 on average.
 
 These are regression fits, rounded. Before the exchange they explain about a third of the variation in
 tricks; most of the rest is partner's card and where the opponents' cards lie. With the final six they
@@ -49,11 +67,14 @@ explain about two thirds.
 | :-- | --: | :-- |
 | 4 | 3.85 | value before the exchange |
 | 5 | 4.75 | value before the exchange |
-| 6 | 5.75 | value before the exchange |
+| 6 | 6.0 | value before the exchange |
 | Moon | 5.0 | your six **as they stand** ("final six" column) |
 | Double moon | 5.75 | your six as they stand |
 
-Average gain over passing, in net points (us minus them), as opening bidder with a non-club suit:
+No trump differs for the moons: 4.45 for a moon and 5.1 for a double.
+
+The tables from here to the exchange were measured before round 11 changed how hands are valued, so read them as
+approximate. Average gain over passing, in net points (us minus them), as opening bidder with a non-club suit:
 
 | Value | 4 | 5 | 6 | | Standing | 5 | Moon | Double |
 | --: | --: | --: | --: | :-: | --: | --: | --: | --: |
@@ -69,7 +90,8 @@ Average gain over passing, in net points (us minus them), as opening bidder with
   which is the "Reeks of Weakness" joke, confirmed. The next section covers when a 6 is right.
 - **Strong hands love clubs.** Defenders can't fold, so a strong club hand gains 1-5 points more than
   the same hand in another suit.
-- **No trump is underrated.** It is hard to defend, so it wins close calls against a suit.
+- **No trump is underrated.** It is hard to defend, so it wins close calls against a suit. The steady bots
+  now call it on 24% of hands, up from 15% before round 11.
 - **Play to the score.** Bid about half a trick lighter when the opponents are one bid from winning, and
   never bid more than you need to win. Together with "never fold away the game", worth 1.5 points of win rate.
 
@@ -184,6 +206,7 @@ swapped. Each round's win rate is against the round before, so they don't add up
 | 8 | No-trump stops overrated; asks carried no threat | Separate no-trump bar; play with 1 stop if refused | 51% |
 | 9 | No-trump moons where a 6 is safer; one flat bar for blocking a game-winning bid | `noTrumpSix`, `suicideFive`, `suicideSix` | 50.7% |
 | 10 | Decimal stops nobody would say aloud; king four deep in trump undervalued | "One on, one long off" table talk; stay on any sure on-suit stop | 50.4% |
+| 11 | Trumps counted the same with or without bowers; long suits ignored in no trump (Bill's catch, from a hint) | New hand values, `noBower`, no-trump moons and doubles bid sooner | 54.8% |
 
 The result beats the round 0 guess in **about two games out of three**. Further single changes to the
 thresholds all came out neutral (within 0.3 points) or worse.
@@ -221,17 +244,17 @@ their cards; measured with balanced styles, both partners at the same level:
 | :-- | --: | :-- | --: |
 | Beginner | 0.55 | rules of thumb, no memory of cards played, one card in ten at random, ignores the score | |
 | Regular | 0.4 | rules of thumb | wins 76% ± 1 |
-| Expert | 0.1 | solver over 40 sampled deals | wins 68% ± 2 |
+| Expert | 0.1 | solver over 40 sampled deals | wins 68% ± 3 |
 
-Style matters less. Regular teams of each style against a balanced one win: stubborn 50%, moon chaser 45%,
-wildcard 45%, cautious 43%, aggressive 37% (all ± 1).
+Style matters less. Regular teams of each style against a balanced one win: stubborn 51%, moon chaser 44%,
+wildcard 46%, cautious 43%, aggressive 39% (all ± 1).
 
 ## What it says about the awards
 
 How often someone *earns* each award, at three tables (10,000 games or 4,000 series each).
 
 These use the current award rules: the 2026-12-29 audit (PR 23) plus the additions described below.
-The rates below predate the table-talk change (round 10), which made cautious players defend a little more. Most
+The rates below predate rounds 10 and 11. Round 10 is the table-talk change and made cautious players defend a little more. Most
 moved by a few points; the largest changes at the mixed table are Punching Bag (36% to 21%), Suit Specialist
 (70% to 62%), Dynamic Duo (61% to 55%), Defensive Fortress (40% to 46%) and Helping Hand (8% to 4%). Three awards
 still show in 98% of games. Run `npm run sim:awards` for current figures.

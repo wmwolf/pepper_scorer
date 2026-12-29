@@ -48,6 +48,36 @@ describe('sim cards', () => {
 });
 
 describe('sim hand judgement', () => {
+  const open = (cards: string, them = 0) =>
+    chooseBid(parseHand(cards), -1, false, { us: 0, them }, TUNED, STEADY, () => 0.5);
+
+  it('counts a missing right bower as about one trump fewer', () => {
+    const gap = handTricks(parseHand('JH QH 10H 9H AS 9C'), H, false) - handTricks(parseHand('KH QH 10H 9H AS 9C'), H, false);
+    expect(gap).toBeGreaterThan(0.6);
+    expect(gap).toBeLessThan(1.2);
+  });
+
+  it('takes a long suit under an ace, with no bower, to no trump', () => {
+    expect(open('AH QH 10H 9H 9C KS')).toEqual({ level: 0, trump: NO_TRUMP });
+    expect(open('AH KH QH 9H 9C 10S')).toEqual({ level: 1, trump: NO_TRUMP });
+    expect(open('AH QH 9H AS 10S 9D')).toEqual({ level: 0, trump: NO_TRUMP });
+  });
+
+  it('never bids on a suit without a bower unless the game is nearly lost', () => {
+    const rng = seededRng(5);
+    let desperate = 0;
+    for (let i = 0; i < 4000; i++) {
+      const hand = deal(rng)[0];
+      const bowerless = (them: number) => {
+        const call = chooseBid(hand, -1, false, { us: 0, them }, TUNED, STEADY, rng);
+        return call && call.trump !== NO_TRUMP && !hand.some(c => POWER[call.trump][c] > 6);
+      };
+      expect(bowerless(20)).toBeFalsy();
+      if (bowerless(38)) desperate++;
+    }
+    expect(desperate).toBeGreaterThan(0);
+  });
+
   it('values a hand of top trumps as a sure sweep and a hand of nines as hopeless', () => {
     expect(handTricks(parseHand('JS JC AS KS QS AH'), S, true)).toBeGreaterThan(6);
     expect(handTricks(parseHand('9H 10H 9D 10D 9C QC'), S, false)).toBeLessThan(2);

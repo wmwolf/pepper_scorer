@@ -5,7 +5,7 @@ import { heuristicPlayer, type CardPlayer, type PlayView } from './cardplay';
 import { chooseDiscard, choosePass, handTricks } from './evaluate';
 import { defendersOf, partnerOf, teamOf, type Action, type Decision, type SeatView } from './hand';
 import {
-  bestTrump, chooseBid, defend, grants, jitter, playsAfterRefusal,
+  bestTrump, chooseBid, defend, facingDefeat, grants, jitter, playsAfterRefusal,
   type Personality, type Standing, type Strategy,
 } from './strategy';
 import { announce, hear } from './talk';
@@ -58,7 +58,8 @@ export function decide(
       return { kind: 'bid', level: call ? call.level : null };
     }
     case 'trump':
-      return { kind: 'trump', trump: plans[view.seat] ?? bestTrump(view.hand, strategy, personality, rng).trump };
+      return { kind: 'trump', trump: plans[view.seat] ?? bestTrump(
+        view.hand, strategy, personality, rng, view.pepper || (strategy.useScore && facingDefeat(score))).trump };
     case 'pass': return card('pass', choosePass(view.hand, view.trump!));
     case 'discard': return card('discard', chooseDiscard(view.hand, view.trump!));
     case 'talk': return { kind: 'talk', talk: announce(view.hand, view.trump!, (personality.defending + jitter(personality.noise, rng)) / 4) };
