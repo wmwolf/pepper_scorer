@@ -5,7 +5,7 @@
 // (docs/bot-strategy.md records the rounds). A Personality nudges those thresholds and blurs the
 // player's judgement, so a table of bots plays like people rather than like four copies of one bot.
 
-import { ACE, NO_TRUMP, TRUMPS, bySuit, type Card, type Rng } from './cards';
+import { ACE, NO_TRUMP, POWER, RIGHT, TRUMPS, bySuit, type Card, type Rng } from './cards';
 import type { BidValue } from '../lib/auction';
 import { handTricks, hasBower } from './evaluate';
 
@@ -43,6 +43,16 @@ export interface Strategy {
    * (pepper) or the game is nearly lost. Infinity = never call one.
    */
   noBower: number;
+  /**
+   * Never bid 6 or more in a suit without the right bower, unless the game is nearly lost: it takes every
+   * trick, and an opponent holds the right two times in three.
+   */
+  sixNeedsRight: boolean;
+  /**
+   * Tricks taken off a call with only two trumps. They're worth what they look like on average, but passing
+   * costs less with such a hand, so it should be better before bidding.
+   */
+  twoTrumps: number;
   /** Combined stops at which defenders simply play, by bid level, against a trump suit / no trump. */
   stay: number[];
   stayNoTrump: number[];
@@ -118,6 +128,7 @@ export function bestTrump(
   for (let t = 0; t < TRUMPS.length; t++) {
     let value = handTricks(hand, t, false) + jitter(p.noise, rng);
     if (t !== NO_TRUMP && !desperate && !hasBower(hand, t) && !(p.gambler && worthAGamble(hand, t))) value -= s.noBower;
+    if (t !== NO_TRUMP && !desperate && bySuit(hand, t)[t].length <= 2) value -= s.twoTrumps;
     let rating = value;
     if (t === NO_TRUMP) rating += p.noTrump + s.noTrumpEdge;
     if (rating > pick.rating) pick = { trump: t, value, rating };
@@ -159,8 +170,11 @@ export function chooseBid(
     if ((l >= 3 ? standing + p.moons : value - overcall) + shift >= thresholds[l]) level = l;
   }
   if (trump === NO_TRUMP && level === 3 && high < 2 && standing + p.moons + shift < s.noTrumpSix) level = 2;
-  // Only a gambler gets here without a bower, and the gamble pays at 4 but not at 5.
-  if (trump !== NO_TRUMP && !hasBower(hand, trump) && s.noBower > 0 && !(s.useScore && facingDefeat(score))) level = Math.min(level, 0);
+  if (trump !== NO_TRUMP && !(s.useScore && facingDefeat(score))) {
+    // Only a gambler gets here without a bower, and the gamble pays at 4 but not at 5.
+    if (s.noBower > 0 && !hasBower(hand, trump)) level = Math.min(level, 0);
+    if (s.sixNeedsRight && !hand.some(c => POWER[trump][c] === RIGHT)) level = Math.min(level, 1);
+  }
   if (level <= high && value + p.bidding >= suicide) level = high + 1;
   if (level <= high) return null;
   if (s.useScore) {
@@ -211,7 +225,7 @@ export function playsAfterRefusal(level: number, combinedStops: number, score: S
 export const FIRST_GUESS: Strategy = {
   bid: [4, 5, 5.75, 5.25, 6],
   bidNoTrump: [4, 5, 5.75, 5.25, 6],
-  overPartner: [0, 0], overOpponent: [0, 0], noTrumpEdge: 0, noBower: 0,
+  overPartner: [0, 0], overOpponent: [0, 0], noTrumpEdge: 0, noBower: 0, sixNeedsRight: false, twoTrumps: 0,
   noTrumpSix: 0, suicideFive: Infinity, suicideSix: [Infinity, Infinity, Infinity, Infinity, Infinity],
   stay: [2.5, 2, 1.5, 1.5, 1.5],
   stayNoTrump: [2.5, 2, 1.5, 1.5, 1.5],
@@ -221,16 +235,19 @@ export const FIRST_GUESS: Strategy = {
   useScore: false, desperation: 0,
 };
 
-/** The result of the tuning rounds in docs/bot-strategy.md. Beats FIRST_GUESS two games in three. */
+/**
+ * The result of the tuning rounds in docs/bot-strategy.md, set a little more careful than the numbers alone
+ * would have it: that costs about 1 point of win rate, and people hate going set.
+ */
 export const TUNED: Strategy = {
-  bid: [3.85, 4.75, 6, 5, 5.75],
-  bidNoTrump: [3.9, 4.7, 5.9, 4.45, 5.1],
-  overPartner: [-0.1, 0], overOpponent: [-0.3, -0.9], noTrumpEdge: 0.4, noBower: Infinity,
-  noTrumpSix: 5.5, suicideFive: 3.1, suicideSix: [2.75, 3.5, 3.9, 4.2, 4.4],
+  bid: [4, 4.85, 6, 5, 5.75],
+  bidNoTrump: [4, 4.8, 5.9, 4.7, 5.45],
+  overPartner: [-0.1, 0], overOpponent: [-0.2, -0.7], noTrumpEdge: 0.1, noBower: Infinity, sixNeedsRight: true, twoTrumps: 0.4,
+  noTrumpSix: 5.5, suicideFive: 3.7, suicideSix: [3.5, 4, 4.4, 4.7, 4.9],
   stay: [1.5, 1.5, 1, 1.5, 1],
-  stayNoTrump: [1.5, 1.5, 1.5, 2, 1.5],
+  stayNoTrump: [1.5, 1.5, 2, 2, 2],
   askTwo: 1, askOne: 0.5, askOneOnFive: 0.5,
   stayRefused: [1, 1.5],
   grantTwo: 4, grantOne: 4.25, grantOneOnFive: 4.25,
-  useScore: true, desperation: 0.6,
+  useScore: true, desperation: 0.3,
 };

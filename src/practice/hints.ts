@@ -60,7 +60,9 @@ function reason(action: Action, d: Decision, view: SeatView, scores: readonly [n
   switch (action.kind) {
     case 'bid': {
       const call = bestTrump(hand, TUNED, STEADY, () => 0.5, facingDefeat({ us, them }));
-      const worth = about(call.value);
+      const value = handTricks(hand, call.trump, false);
+      const worth = about(value);
+      const thin = call.trump !== NO_TRUMP && bySuit(hand, call.trump)[call.trump].length <= 2;
       const calling = TRUMP_WORDS[call.trump];
       if (action.level === null) {
         if (level >= 0 && view.bidder === partnerOf(view.seat) && wins(us + BID_POINTS[level], them)) {
@@ -68,12 +70,13 @@ function reason(action: Action, d: Decision, view: SeatView, scores: readonly [n
         }
         if (level === 4) return 'Pass. Nothing beats a double moon.';
         return `Pass. Your best call is ${calling}, good for ${worth} with your partner's card. ${
-          call.value > TRICKS_NEEDED[level + 1] - 0.5 ? 'That\'s just short of' : 'That isn\'t enough for'} ${aBid(level + 1)}.${bowerless(hand, call.trump)}`;
+          value <= TRICKS_NEEDED[level + 1] - 0.5 ? 'That isn\'t enough for'
+            : thin ? 'With so few trumps, that\'s too risky for' : 'That\'s just short of'} ${aBid(level + 1)}.${bowerless(hand, call.trump)}`;
       }
       if (action.level >= 3) {
         return `Bid ${aBid(action.level)}. With ${calling}, this hand has a real chance to take every trick.`;
       }
-      const stretch = call.value < TRICKS_NEEDED[action.level] - 0.5;
+      const stretch = value < TRICKS_NEEDED[action.level] - 0.5;
       const why = !stretch ? ''
         : wins(them + (level >= 0 ? BID_POINTS[level] : 4), us)
           ? ' It\'s a stretch, but letting them have the bid could lose the game.'
@@ -191,6 +194,11 @@ function cardReason(card: Card, legal: Card[], view: SeatView): string {
       return `${play} Nobody can beat it${pv.me === 0 && trumpsOut ? ', and it pulls trumps out of the other hands' : ''}.`;
     }
     if (isTop) return `${play} It's the highest ${SUIT_WORD[suit]} left${trumpsOut ? ', so only a trump can beat it' : ', and nobody can trump it'}.`;
+    const rivals = pv.me === 0 ? [1, 2] : [0];
+    if (rivals.every(p => pv.voids[p][suit] && (isTrump || trump === NO_TRUMP || pv.voids[p][trump]))) {
+      return `${play} ${pv.me === 0 ? 'Both defenders have' : 'The bidder has'} run out of ${SUIT_WORDS[suit]}${
+        isTrump || trump === NO_TRUMP ? '' : ' and trumps'}, so they can't beat it.`;
+    }
     return `${play} ${triedOut}`;
   }
 

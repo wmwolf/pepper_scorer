@@ -30,7 +30,6 @@ interface NoTrumpWeights {
   ace: number[];
   /** Added for the king under it, in a suit of two / of three or more. */
   aceKing: [number, number];
-  aceKingQueen: number;
   /** Ace and queen with a third card: the king usually falls. */
   aceQueen: number;
   kingGuarded: number;
@@ -61,12 +60,12 @@ const HELD: TrumpWeights = {
   sideAce: [0, 0.95, 0.9, 1], sideAceKing: 0.25, sideKingGuarded: 0.35, sideKingBare: 0.15, sideVoid: 0.5,
 };
 const NT_DEALT: NoTrumpWeights = {
-  start: 1.45, ace: [0, 0.9, 1, 1.2, 2.1, 3], aceKing: [0.7, 0.9], aceKingQueen: 0.3, aceQueen: 0.35,
-  kingGuarded: 0.3, kingBare: 0.2, kingQueen: 0.4,
+  start: 1.75, ace: [0, 0.8, 0.95, 1.45, 2.35, 3.1], aceKing: [0.6, 0.85], aceQueen: 0.25,
+  kingGuarded: 0.3, kingBare: 0.15, kingQueen: 0.25,
 };
 const NT_HELD: NoTrumpWeights = {
-  start: 0.05, ace: [0, 1.1, 1.15, 1.4, 2.35, 3.5], aceKing: [0.75, 1.1], aceKingQueen: 0.35, aceQueen: 0.4,
-  kingGuarded: 0.15, kingBare: 0, kingQueen: 0.35,
+  start: 0.15, ace: [0, 1.05, 1.25, 1.85, 2.95, 4], aceKing: [0.7, 1], aceQueen: 0.3,
+  kingGuarded: 0.1, kingBare: 0, kingQueen: 0.25,
 };
 
 const upTo = (table: number[], n: number): number => table[Math.min(n, table.length - 1)];
@@ -82,7 +81,7 @@ export function handTricks(hand: Card[], trump: number, afterExchange: boolean):
     for (const s of suits) {
       if (s[0] === ACE) {
         v += upTo(w.ace, s.length);
-        if (s[1] === KING) v += w.aceKing[s.length > 2 ? 1 : 0] + (s[2] === QUEEN ? w.aceKingQueen : 0);
+        if (s[1] === KING) v += w.aceKing[s.length > 2 ? 1 : 0];
         else if (s[1] === QUEEN && s.length > 2) v += w.aceQueen;
       } else if (s[0] === KING) {
         v += (s.length > 1 ? w.kingGuarded : w.kingBare) + (s[1] === QUEEN ? w.kingQueen : 0);

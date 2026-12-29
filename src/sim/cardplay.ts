@@ -72,15 +72,37 @@ export function playOut(
   return { defenderTricks: tricksWon[1] + tricksWon[2] };
 }
 
-/** True if no unseen card of the same effective suit outranks this one. */
-function isBoss(card: Card, view: PlayView): boolean {
+/** Who can still take a trick away from me: both defenders, or for a defender just the bidder. */
+const rivalsOf = (me: number): number[] => (me === 0 ? [1, 2] : [0]);
+
+/**
+ * Counting cards: the chance that no rival holds a card of this suit that beats it (trumping aside).
+ * Uses what has been played, who has run out of the suit, and that some unseen cards are out of play
+ * in the bidder's partner's hand.
+ */
+function chance(card: Card, view: PlayView, rivals = rivalsOf(view.me)): number {
   const suitOf = SUIT_OF[view.trump];
   const power = POWER[view.trump];
+  let higher = 0;
+  let unseen = 0;
   for (let c = 0; c < 24; c++) {
-    if (!view.seen[c] && suitOf[c] === suitOf[card] && power[c] > power[card]) return false;
+    if (view.seen[c]) continue;
+    unseen++;
+    if (suitOf[c] === suitOf[card] && power[c] > power[card]) higher++;
   }
-  return true;
+  if (higher === 0) return 1;
+  let held = 0; // cards in the hands of rivals who may still have the suit
+  for (const p of rivals) {
+    if (view.voids[p][suitOf[card]]) continue;
+    held += view.hand.length - (view.trick.some(t => t.player === p) ? 1 : 0);
+  }
+  let none = 1;
+  for (let i = 0; i < higher; i++) none *= Math.max(0, unseen - held - i) / (unseen - i);
+  return none;
 }
+
+/** No rival can beat it in its own suit. */
+const isBoss = (card: Card, view: PlayView, rivals?: number[]): boolean => chance(card, view, rivals) === 1;
 
 function unseenIn(suit: number, view: PlayView): number {
   const suitOf = SUIT_OF[view.trump];
@@ -98,7 +120,7 @@ function keepValue(card: Card, view: PlayView): number {
   const power = POWER[view.trump];
   const suit = suitOf[card];
   if (suit === view.trump) return 50 + power[card];
-  if (isBoss(card, view)) return 30 + power[card];
+  if (isBoss(card, view, [0, 1, 2].filter(p => p !== view.me))) return 30 + power[card];
   const mates = view.hand.filter(c => c !== card && suitOf[c] === suit);
   let v = power[card];
   // Does throwing this card strip the guard from a high card I still hold? If so, hang on to it.
@@ -135,14 +157,15 @@ function bidderLead(view: PlayView): Card {
       // 2. No boss trump: with length, knock the high one out; short, cash side winners first.
       if (trumps.length >= 3) return topTrump;
       if (bosses.length > 0) return minBy(bosses, suitLength);
-      if (side.length > 0) return minBy(side, c => -power[c]);
+      if (side.length > 0) return minBy(side, c => -chance(c, view));
       return topTrump;
     }
   }
-  // 3. Trump is drawn (or none exists): run winners from the longest suit, then give up a loser
+  // 3. Trump is drawn (or none exists): run winners, short suits first, then give up a loser
   //    while trumps remain to get back in.
-  if (bosses.length > 0) return minBy(bosses, c => -suitLength(c) * 10 - power[c]);
-  if (side.length > 0) return minBy(side, c => -suitLength(c) * 10 - power[c]);
+  if (bosses.length > 0) return minBy(bosses, c => suitLength(c) * 10 - power[c]);
+  // No sure winner: lead the likeliest, which is often the last card of a suit already led out.
+  if (side.length > 0) return minBy(side, c => -chance(c, view) * 100 - suitLength(c) * 5);
   return minBy(trumps, c => -power[c]);
 }
 
@@ -153,12 +176,15 @@ function defenderLead(view: PlayView): Card {
   const side = hand.filter(c => suitOf[c] !== trump);
   const pool = side.length > 0 ? side : hand;
   // Cash a winner the bidder can still follow to; a boss in the bidder's void just gets ruffed.
-  const live = pool.filter(c => isBoss(c, view) && !(trump !== NO_TRUMP && view.voids[0][suitOf[c]]));
+  const live = pool.filter(c => isBoss(c, view) && !(trump !== NO_TRUMP && view.voids[0][suitOf[c]] && !view.voids[0][trump]));
   if (live.length > 0) return minBy(live, c => hand.filter(x => suitOf[x] === suitOf[c]).length);
   if (trump !== NO_TRUMP) {
     const topTrump = hand.filter(c => suitOf[c] === trump && isBoss(c, view));
     if (topTrump.length > 0) return topTrump[0];
   }
+  // Next best: a card the bidder probably can't beat.
+  const likeliest = minBy(pool, c => -chance(c, view));
+  if (chance(likeliest, view) >= 0.5) return likeliest;
   return minBy(pool, c => keepValue(c, view) - power[c] * 0.1);
 }
 
@@ -191,8 +217,9 @@ function follow(view: PlayView): Card {
     // Bidder led, partner still to play: win it now, as cheaply as will do the job.
     return cheapest;
   }
+  const toPlay = 3 - trick[0].player;
   // Bidder in the middle seat: use a certain winner if there is one, else the highest contender.
-  const boss = winners.find(c => isBoss(c, view));
+  const boss = winners.find(c => isBoss(c, view, [toPlay]));
   return boss !== undefined ? boss : minBy(winners, c => -power[c]);
 }
 

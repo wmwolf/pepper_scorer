@@ -71,6 +71,36 @@ describe('sim hand judgement', () => {
     expect(bid('KH QH 10H 9H KS 9C', 'bold')?.trump).not.toBe(H); // no side ace
   });
 
+  it('never bids 6 or more in a suit without the right bower, short of desperation', () => {
+    const strong = 'JC AS KS QS 10S AH';
+    expect(open(strong)?.level).toBeLessThanOrEqual(1);
+    const rng = seededRng(9);
+    for (let i = 0; i < 4000; i++) {
+      const hand = deal(rng)[0];
+      for (const high of [-1, 1]) {
+        const c = chooseBid(hand, high, false, { us: 20, them: 20 }, TUNED, STEADY, rng);
+        if (c && c.trump !== NO_TRUMP && c.level >= 2) expect(hand.some(x => POWER[c.trump][x] === 8)).toBe(true);
+      }
+    }
+  });
+
+  it('passes on two trumps and one side ace', () => {
+    for (const rest of ['9C 10C', '9C QD', 'KC 9D', 'KC QC']) expect(open(`JH 9H AS 10S ${rest}`), rest).toBeNull();
+    expect(open('JH 9H AS 10S AC 9C')).toEqual({ level: 0, trump: H });
+  });
+
+  it('counts cards: leads a low card once nobody can beat it, not an unguarded queen', () => {
+    const view = (voids: number[][]) => {
+      const seen = new Uint8Array(24);
+      for (const c of parseHand('AS KS 9S QD 10S 9H 10H 9C')) seen[c] = 1;
+      const v = [0, 1, 2].map(() => new Uint8Array(4));
+      for (const [player, suit] of voids) v[player][suit] = 1;
+      return { trump: NO_TRUMP, me: 0, hand: parseHand('QD 9S'), trick: [], seen, voids: v, tricksWon: [4, 0, 0] as [number, number, number] };
+    };
+    expect(heuristicPlayer(view([[1, S], [2, S]]))).toBe(parseCard('9S')); // both out of spades, though higher ones are unseen
+    expect(heuristicPlayer(view([[1, D], [2, D]]))).toBe(parseCard('QD'));
+  });
+
   it('never bids on a suit without a bower unless the game is nearly lost', () => {
     const rng = seededRng(5);
     let desperate = 0;
