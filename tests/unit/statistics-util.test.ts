@@ -1,4 +1,5 @@
 import { describe, it, expect } from 'vitest'
+import { generateStatisticsHTML } from '../../src/lib/statistics-util'
 import { 
   calculateLongestStreak,
   calculateGameStats 
@@ -178,5 +179,15 @@ describe('calculateGameStats', () => {
     expect(stats.totalHands).toBe(3) // Includes throw-in in count
     // But trump counts should only reflect the 2 normal hands
     expect(stats.trumpCounts.H).toBe(2)
+  })
+})
+
+describe('the trump chart', () => {
+  it('fills its height with the most common trump, and scales the rest to it', () => {
+    // Hearts four times, spades twice, clubs once.
+    const hands = ['114HP2', '214HP2', '314HP2', '414HP2', '114SP2', '214SP2', '314CP2']
+    const html = generateStatisticsHTML(hands, ['A', 'B', 'C', 'D'], ['A & C', 'B & D'], [20, 10], 0)
+    const bars = [...html.matchAll(/width: 80%; height: (\d+)%/g)].map(m => Number(m[1]))
+    expect(bars.sort((a, b) => b - a)).toEqual([100, 50, 25, 0, 0])
   })
 })

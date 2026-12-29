@@ -1,8 +1,8 @@
 // Runs the practice page: draws the session, times the bots, and turns taps into actions.
 
-import { rngFromHands } from '../lib/awardRng';
+import { createConfettiEffect } from '../lib/confetti';
 import { NEWEST_FIRST_KEY } from '../lib/scoreLog';
-import { nextDecision, type Action } from '../sim/hand';
+import { nextDecision, teamOf, type Action } from '../sim/hand';
 import { SUIT_OF } from '../sim/cards';
 import { NOTHING, announce, type Talk } from '../sim/talk';
 import { hint } from './hints';
@@ -19,7 +19,7 @@ import { SUIT_WORDS } from './words';
 const HINTS_KEY = 'practiceHints';
 const BOTS_KEY = 'practiceBots';
 /** Milliseconds: long enough to follow, short enough not to drag. Tapping the table skips a wait. */
-const PACE = { card: 750, talk: 2000, bid: 2000, other: 1500, trick: 1600, settle: 1600 };
+const PACE = { card: 750, talk: 2000, bid: 2000, other: 1500, trick: 1600, settle: 1600, finale: 2200 };
 
 /** Storage can be full or blocked (private browsing); the game should carry on without it. */
 const store = {
@@ -52,9 +52,11 @@ export function startPractice(): void {
   let s: Session;
   let timer: ReturnType<typeof setTimeout> | undefined;
   let pending: (() => void) | null = null;
+  /** Has anyone moved since the page loaded or the game began? A finished game that's reopened gets no confetti. */
+  let played = false;
   const screen: Screen = {
     holding: false, talk: { ...NOTHING }, hint: null, autoHints: store.get(HINTS_KEY) === 'on', newestFirst: store.get(NEWEST_FIRST_KEY) === 'true',
-    notice: null, awards: null, confirmingNew: false, settling: false, peeked: false, moved: null, just: null, report: null, review: null,
+    notice: null, confirmingNew: false, settling: false, peeked: false, moved: null, just: null, report: null, review: null,
   };
 
   const draw = () => {
@@ -102,9 +104,9 @@ export function startPractice(): void {
     store.set(SAVE_KEY, save(s));
     if (!d) {
       screen.just = 'hand';
-      if (s.game.isGameComplete()) void showAwards();
       draw();
       lookOver();
+      if (s.game.isGameComplete()) wait(PACE.finale, () => void showFinale(played));
       return;
     }
     const forced = onlyMove(s);
@@ -123,6 +125,7 @@ export function startPractice(): void {
   const moved = (move: () => void) => {
     const before = s.hand.tricks.length;
     const was = nextDecision(s.hand);
+    played = true;
     move();
     // Let a bot's trump call sink in, and the last bot's bid before asking me anything.
     const others = was !== null && was.seat !== s.me;
@@ -147,29 +150,44 @@ export function startPractice(): void {
 
   const begin = (session: Session) => {
     s = session;
-    Object.assign(screen, { holding: false, talk: { ...NOTHING }, hint: null, notice: null, awards: null, confirmingNew: false, settling: false, peeked: false, moved: null, just: null, report: null, review: null });
+    played = false;
+    Object.assign(screen, { holding: false, talk: { ...NOTHING }, hint: null, notice: null, confirmingNew: false, settling: false, peeked: false, moved: null, just: null, report: null, review: null });
     start.hidden = true;
     root.hidden = false;
     for (const b of newButtons) b.classList.remove('hidden');
     carryOn();
   };
 
-  /** The awards code is large, so it loads only when a game ends. */
-  const showAwards = async () => {
-    if (screen.awards) return;
+  /** The end of the game, over everything. The code for it is large, so it loads only now. */
+  const showFinale = async (celebrate: boolean) => {
     const ended = s;
     try {
-      const [{ trackAwardData }, { selectGameAwards }] = await Promise.all([
-        import('../lib/statistics-util'), import('../lib/pepper-awards')]);
-      const { hands, players, teams } = ended.game.state;
-      const data = trackAwardData(hands, players, teams, ended.game.getScores(), ended.game.getWinner()!);
-      if (s !== ended) return;
-      screen.awards = selectGameAwards(data, rngFromHands(data.hands));
-      draw();
+      const { finaleHtml, rain } = await import('./finale');
+      // Unless I've gone on to something else.
+      if (s !== ended || root.hidden || screen.review?.open || screen.confirmingNew || finale.open) return;
+      finale.innerHTML = finaleHtml(s);
+      finale.classList.toggle('lost', s.game.getWinner() !== teamOf(s.me));
+      root.after(finale);
+      finale.showModal();
+      finale.scrollTop = 0;
+      opened = Date.now();
+      if (!celebrate || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+      if (finale.classList.contains('lost')) rain(finale); else createConfettiEffect(finale);
     } catch (error) {
-      console.error('Could not load the awards:', error);
+      console.error('Could not show the end of the game:', error);
     }
   };
+  const finale = document.createElement('dialog');
+  finale.className = 'pt-end';
+  finale.setAttribute('aria-labelledby', 'pt-end-title');
+  let opened = 0;
+  finale.addEventListener('close', () => { finale.innerHTML = ''; }); // and with it the confetti
+  finale.addEventListener('click', e => {
+    const el = e.target instanceof Element ? e.target.closest<HTMLElement>('[data-do]') : null;
+    if (!el || Date.now() - opened < 400) return; // a tap meant for the table
+    finale.close();
+    if (el.dataset.do !== 'close') press(el.dataset.do!, '');
+  });
 
   /** Judge my choices and then the bots', in short bursts, so the screen never freezes. */
   const lookOver = () => {
@@ -246,6 +264,7 @@ export function startPractice(): void {
         return;
       case 'review-close': if (screen.review) screen.review.open = false; draw(); return;
       case 'order': screen.newestFirst = !screen.newestFirst; store.set(NEWEST_FIRST_KEY, String(screen.newestFirst)); draw(); return;
+      case 'summary': pending = null; clearTimeout(timer); void showFinale(false); return;
       case 'peek': screen.peeked = true; draw(); return;
       case 'again': begin(newSession(Math.random, readChoices(store.get(BOTS_KEY)))); return;
       case 'setup': setUp(); return;
@@ -266,6 +285,7 @@ export function startPractice(): void {
       }
       case 'clear': screen.talk = { ...NOTHING }; draw(); return;
       case 'finish':
+        played = true;
         while (nextDecision(s.hand)) botMove(s);
         screen.holding = false;
         carryOn();
@@ -302,8 +322,7 @@ export function startPractice(): void {
   root.addEventListener('change', e => {
     if (!(e.target instanceof HTMLInputElement) || e.target.dataset.do !== 'auto-hints') return;
     setAutoHints(e.target.checked);
-    if (e.target.checked) giveHint(); else screen.hint = null;
-    draw();
+    draw(); // this turn's hint stays, and so does the checkbox, in case that was a slip
   });
 
   /** The setup screen. The game in progress stays saved until the new one is dealt. */

@@ -4,20 +4,16 @@
 import { isBigFour } from '../lib/callouts';
 import { isHandComplete } from '../lib/gameState';
 import { escapeHtml as esc } from '../lib/html';
-import { generateAwardCardHTML } from '../lib/awardCard';
 import { bidToString, historyHtml, scoreColor, scoreRowsHtml, teamHeading, trumpToString } from '../lib/scoreLog';
 import { NO_TRUMP, SUIT_OF, POWER, type Card } from '../sim/cards';
 import { handCode, nextDecision, partnerOf, seatAfter, teamOf, type Decision, type HandState } from '../sim/hand';
 import { isBulletproof, say, type Talk } from '../sim/talk';
 import type { Hint } from './hints';
 import { reviewHtml, reviewPrompt, type Review } from './reviewView';
-import { describePlayer } from './table';
 import { cardsDown, handNumber, myDecision, myView, onlyMove, outcome, partnerAdvice, partnerCards, sittingOut, type Session } from './session';
 import {
-  BID_WORDS, NUMBER_WORDS, RANK_SHORT, SUIT_WORDS, TRUMP_WORDS, aBid, bower, cardWords, isRed, list, plural, printedSuit, sentence,
+  BID_WORDS, NUMBER_WORDS, RANK_SHORT, SUIT_WORDS, TRUMP_WORDS, aBid, bower, cardWords, isRed, plural, printedSuit, sentence,
 } from './words';
-
-export type Award = Parameters<typeof generateAwardCardHTML>[0];
 
 export interface Screen {
   /** The finished trick is still on the table. */
@@ -29,7 +25,6 @@ export interface Screen {
   newestFirst: boolean;
   /** One-off message, such as why a card can't be played. */
   notice: string | null;
-  awards: Award[] | null;
   confirmingNew: boolean;
   /** A bot has just called trump, or bid with my turn next: a moment to take it in. */
   settling: boolean;
@@ -201,7 +196,7 @@ function tableHtml(s: Session, screen: Screen): string {
 function nextHtml(s: Session): string {
   const review = s.log?.actions.length ? btn('Review this hand', 'review', '', 'plain') : '';
   return `<div class="pt-hand pt-next">${s.game.isGameComplete()
-    ? btn('Play again', 'again') + review + btn('Change the bots', 'setup', '', 'plain')
+    ? btn('Play again', 'again') + review + btn('Game summary', 'summary', '', 'plain')
     : btn('Next hand', 'next') + review}</div>`;
 }
 
@@ -348,13 +343,8 @@ function resultHtml(s: Session, screen: Screen): string {
   const [us, them] = teamOf(s.me) === 0 ? [a, b] : [b, a];
   return `<p class="pt-ask text-2xl">${won ? `You win ${us} to ${them}!` : `They win ${them} to ${us}`}</p>
     <p class="pt-sub">${head}. ${sub}</p>
-    <p class="pt-sub mt-1">${whoWasWho(s)}</p>
     ${reviewPrompt(s, screen.review)}`;
 }
-
-/** Reveals the bots after the game, which is when "surprise me" pays off. */
-const whoWasWho = (s: Session): string => list(s.bots.flatMap((b, i) => (
-  b ? [`${nameOf(s, i + 1)} was ${describePlayer(b)}`] : []))) + '.';
 
 function panelHtml(s: Session, screen: Screen): string {
   const d = nextDecision(s.hand);
@@ -367,9 +357,9 @@ function panelHtml(s: Session, screen: Screen): string {
   if (mine) {
     return `${decisionHtml(s, mine, screen)}
       ${screen.notice ? `<p class="pt-hint" role="alert">${esc(screen.notice)}</p>` : ''}
-      ${screen.hint ? `<p class="pt-hint"><strong>Hint:</strong> ${esc(screen.hint.text)}</p>` : ''}
-      <div class="pt-foot">${screen.hint ? '' : '<button type="button" class="pt-link" data-do="hint">Give me a hint</button>'}
-        <label><input type="checkbox" data-do="auto-hints" ${screen.autoHints ? 'checked' : ''}> Hint every turn</label></div>`;
+      ${screen.hint ? `<p class="pt-hint"><strong>Hint:</strong> ${esc(screen.hint.text)}
+        <label><input type="checkbox" data-do="auto-hints" ${screen.autoHints ? 'checked' : ''}> Hint every turn</label></p>`
+    : '<div class="pt-foot"><button type="button" class="pt-link" data-do="hint">Give me a hint</button></div>'}`;
   }
   const call = screen.holding || sittingOut(s) ? '' : lastCall(s);
   if (call || cardsDown(s)) {
@@ -438,7 +428,6 @@ export function gameHtml(s: Session, screen: Screen): string {
     const shown = held ? now - gain : now;
     return `<div class="pt-score ${side}"><h2>${esc(s.game.state.teams[team])}</h2><b class="${scoreColor(shown)}"${!held && gain ? ` data-from="${now - gain}"` : ''}>${shown}</b></div>`;
   };
-  const awards = over && screen.awards?.length ? `<div class="pt-awards">${screen.awards.map(generateAwardCardHTML).join('')}</div>` : '';
   const panel = `<div class="pt-panel" aria-live="polite">${moreHtml(screen)}${panelHtml(s, screen)}</div>`;
   return `<div class="pt">
     <div class="pt-bar">
@@ -447,7 +436,7 @@ export function gameHtml(s: Session, screen: Screen): string {
       ${score(1 - mine, 'them')}
     </div>
     ${screen.review?.open && !screen.confirmingNew ? reviewHtml(s, screen.review, moreHtml(screen)) : `<div class="pt-play">
-      <div class="pt-main">${tableHtml(s, screen)}${handHtml(s, screen)}${panel}${awards}</div>
+      <div class="pt-main">${tableHtml(s, screen)}${handHtml(s, screen)}${panel}</div>
       <div class="pt-side">${historyCard(s, screen, held)}</div>
     </div>`}
   </div>`;

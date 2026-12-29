@@ -1016,16 +1016,11 @@ export function generateStatisticsHTML(
       <div class="mt-8">
         <h4 class="text-lg font-medium text-gray-800 mb-4">Trump Distribution</h4>
         
-        <div class="flex justify-between h-40 space-x-2">
+        <div class="flex justify-between space-x-2">
           ${Object.entries(gameStats.trumpCounts).map(([suit, count]) => {
-            // Calculate the bar height (maximum is 32 units)
+            // The tallest bar fills the chart. Any use at all gets a sliver.
             const maxCount = Math.max(...Object.values(gameStats.trumpCounts), 1);
-            let barHeight = Math.round((count / maxCount) * 32);
-            
-            // Ensure bars with count > 0 have some visible height and validate bounds
-            if (count > 0 && barHeight < 4) barHeight = 4;
-            if (barHeight > 128) barHeight = 128; // Cap maximum height
-            if (barHeight < 0) barHeight = 0; // Ensure non-negative
+            const barHeight = count > 0 ? Math.max(4, Math.round((count / maxCount) * 100)) : 0;
             
             // Set bar color based on suit
             const barColor = suit === 'H' || suit === 'D' ? 'bg-red-500' : 
@@ -1053,7 +1048,7 @@ export function generateStatisticsHTML(
             return `
               <div class="flex flex-col items-center" style="flex: 1">
                 <div class="flex items-end justify-center w-full h-32">
-                  <div class="${barColor} rounded-t-md" style="width: 80%; height: ${barHeight}px"></div>
+                  <div class="${barColor} rounded-t-md" style="width: 80%; height: ${barHeight}%"></div>
                 </div>
                 <div class="text-lg mt-2">${suitSymbol}</div>
                 <div class="text-sm font-semibold">${count}</div>
