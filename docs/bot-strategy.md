@@ -41,8 +41,8 @@ Count expected tricks for the trump you would call:
 trumps, holding the right instead of neither bower is worth one trick. A bower you don't hold is with an opponent
 two times in three.
 
-**No trump** starts at 1.45. An ace adds 0.9 alone or 1.2 in a suit of three, 2.1 in four and 3 in five, because the small
-cards behind it win once the suit is led out. The king under it adds 0.7 to 0.9 more.
+**No trump** starts at 1.75. An ace adds 0.8 alone or 1.45 in a suit of three, 2.35 in four and 3.1 in five, because the small
+cards behind it win once the suit is led out. The king under it adds 0.6 to 0.85 more.
 
 **Never call a suit without a bower** (`noBower`), unless it's a forced pepper bid or the other team is one bid from
 winning. Average net points for a hand with no bower and an ace-high suit, by what it bids:
@@ -66,15 +66,24 @@ explain about two thirds.
 
 | Bid | Minimum, trump suit | Judged on |
 | :-- | --: | :-- |
-| 4 | 3.85 | value before the exchange |
-| 5 | 4.75 | value before the exchange |
+| 4 | 4.0 | value before the exchange |
+| 5 | 4.85 | value before the exchange |
 | 6 | 6.0 | value before the exchange |
 | Moon | 5.0 | your six **as they stand** ("final six" column) |
 | Double moon | 5.75 | your six as they stand |
 
-No trump differs for the moons: 4.45 for a moon and 5.1 for a double.
+No trump differs for the moons: 4.7 for a moon and 5.45 for a double.
 
-The tables from here to the exchange were measured before round 11 changed how hands are valued, so read them as
+**Never bid 6 or more in a suit without the right bower** (`sixNeedsRight`), short of desperation. Those bids went set 70%
+of the time and lost 3 points each. The rule costs nothing.
+
+**Two trumps need 0.4 more** (`twoTrumps`). Such a hand is worth what it looks like, but passing it costs nothing, where passing
+three or more trumps costs about a point. Right bower and 9 with an ace-10 on the side, and nothing else, loses 2 points on a 4.
+
+**These bars are a little higher than the numbers alone suggest.** Lighter bids win slightly more games, because a made
+5 is worth so much, but they go set far more often. Being careful costs about 1 point of win rate.
+
+The tables from here to the exchange were measured before rounds 11 and 12 changed how hands are valued, so read them as
 approximate. Average gain over passing, in net points (us minus them), as opening bidder with a non-club suit:
 
 | Value | 4 | 5 | 6 | | Standing | 5 | Moon | Double |
@@ -86,14 +95,14 @@ approximate. Average gain over passing, in net points (us minus them), as openin
 | 5.0 | 1.9 | 2.9 | 0.4 | | 5.75 | 4.1 | 7.2 | 14.4 |
 
 - **Don't raise partner without the hand for it.** Raising their 5 to 6 on a value of 4.5 costs 5 points.
-- **Do compete with opponents.** Take a 5 over their 4 from 4.45, and a 6 over their 5 from 4.85.
+- **Do compete with opponents.** Take a 5 over their 4 from 4.65, and a 6 over their 5 from 5.3.
 - **With a trump suit, a 6 is a competing bid.** Hands good enough to open 6 do at least as well as a moon,
   which is the "Reeks of Weakness" joke, confirmed. The next section covers when a 6 is right.
 - **Strong hands love clubs.** Defenders can't fold, so a strong club hand gains 1-5 points more than
   the same hand in another suit.
 - **No trump is underrated.** It is hard to defend, so it wins close calls against a suit. The steady bots
-  now call it on 24% of hands, up from 15% before round 11.
-- **Play to the score.** Bid about half a trick lighter when the opponents are one bid from winning, and
+  now call it on 32% of hands, up from 15% before round 11.
+- **Play to the score.** Bid about a third of a trick lighter when the opponents are one bid from winning, and
   never bid more than you need to win. Together with "never fold away the game", worth 1.5 points of win rate.
 
 ### When to bid 6
@@ -108,7 +117,7 @@ approximate. Average gain over passing, in net points (us minus them), as openin
    | 5.0 | 4.7 | 6.0 | 5.0 | 1.3 |
    | 5.25 | 5.6 | 6.6 | 5.2 | 1.6 |
 
-2. **The spiteful six,** over an opponent's 5. It pays from a value of 4.85. The `spiteful` personality does
+2. **The spiteful six,** over an opponent's 5. It pays from a value of about 5. The `spiteful` personality does
    it on half a trick less.
 3. **The suicide six.** Their 5 would win the game, so go set on purpose and live to fight another day. It
    only works if the tricks they take while setting you don't win it for them anyway, so the hand needed
@@ -116,10 +125,10 @@ approximate. Average gain over passing, in net points (us minus them), as openin
 
    | Their score | 37 | 38 | 39 | 40 | 41 |
    | :-- | --: | --: | --: | --: | --: |
-   | Bid 6 with a value of | 2.75 | 3.5 | 3.9 | 4.2 | 4.4 |
+   | Bid 6 with a value of | 3.5 | 4.0 | 4.4 | 4.7 | 4.9 |
 
-   These are the break-even points when each game is played to the end both ways. The same trick works with a
-   5 over a game-winning 4, from about 3.1 at any score. A suicide *moon* over a game-winning 6 is nearly
+   These sit about half a trick above break-even, which costs nothing measurable. The same trick works with a
+   5 over a game-winning 4, from about 3.7 at any score. A suicide *moon* over a game-winning 6 is nearly
    always wrong: defending the 6 gives better odds.
 
 ### The exchange
@@ -184,8 +193,10 @@ required, bots started bluffing double moons and profiting.
 
 ### Playing the cards
 
-- **Bidder:** lead trump from the top while you hold the highest one out. Then run side winners from
-  the longest suit, and give up losers while you still have a trump to get back in.
+- **Bidder:** lead trump from the top while you hold the highest one out. Then run side winners,
+  short suits first, and lead whatever is likeliest to win.
+- **Count cards.** Everyone tracks what has been played and who has run out of each suit. A 9 is a sure winner once both
+  defenders are out of its suit. That alone is worth a quarter of a trick to a no-trump bidder.
 - **Defenders:** win as cheaply as possible, never beat partner needlessly, cash winners the bidder must
   follow to, and hang on to guarded kings.
 
@@ -208,6 +219,7 @@ swapped. Each round's win rate is against the round before, so they don't add up
 | 9 | No-trump moons where a 6 is safer; one flat bar for blocking a game-winning bid | `noTrumpSix`, `suicideFive`, `suicideSix` | 50.7% |
 | 10 | Decimal stops nobody would say aloud; king four deep in trump undervalued | "One on, one long off" table talk; stay on any sure on-suit stop | 50.4% |
 | 11 | Trumps counted the same with or without bowers; long suits ignored in no trump (Bill's catch, from a hint) | New hand values, `noBower`, no-trump moons and doubles bid sooner | 54.8% |
+| 12 | Card play ignored who was out of a suit; light bids on two trumps; 6s without the right bower (all Bill's catches) | Counting voids, `twoTrumps`, `sixNeedsRight`, higher bars | 55.2% |
 
 The result beats the round 0 guess in **about two games out of three**. Further single changes to the
 thresholds all came out neutral (within 0.3 points) or worse.
@@ -243,19 +255,22 @@ their cards; measured with balanced styles, both partners at the same level:
 
 | Skill | Misjudges a hand by (sd, tricks) | Card play | Against the level below |
 | :-- | --: | :-- | --: |
-| Beginner | 0.55 | rules of thumb, no memory of cards played, one card in ten at random, ignores the score | |
-| Regular | 0.4 | rules of thumb | wins 76% ± 1 |
-| Expert | 0.1 | solver over 40 sampled deals | wins 68% ± 3 |
+| Beginner | 0.45 | rules of thumb, no memory of cards played, one card in ten at random, ignores the score | |
+| Regular | 0.35 | rules of thumb | wins 76% ± 1 |
+| Expert | 0.05 | solver over 40 sampled deals | wins 61% ± 3 |
 
-Style matters less. Regular teams of each style against a balanced one win: stubborn 51%, moon chaser 44%,
-wildcard 46%, cautious 43%, aggressive 39% (all ± 1).
+Regular bots also bid a tenth of a trick lower: whoever overrates their hand wins the auction, so a poor judge should hold back.
+They go set on 23% of bids, down from 32% before round 12.
+
+Style matters less. Regular teams of each style against a balanced one win: stubborn 49%, moon chaser 47%,
+wildcard 46%, cautious 35%, aggressive 47% (all ± 1).
 
 ## What it says about the awards
 
 How often someone *earns* each award, at three tables (10,000 games or 4,000 series each).
 
 These use the current award rules: the 2026-12-29 audit (PR 23) plus the additions described below.
-The rates below predate rounds 10 and 11. Round 10 is the table-talk change and made cautious players defend a little more. Most
+The rates below predate rounds 10 to 12. Round 10 is the table-talk change and made cautious players defend a little more. Most
 moved by a few points; the largest changes at the mixed table are Punching Bag (36% to 21%), Suit Specialist
 (70% to 62%), Dynamic Duo (61% to 55%), Defensive Fortress (40% to 46%) and Helping Hand (8% to 4%). Three awards
 still show in 98% of games. Run `npm run sim:awards` for current figures.

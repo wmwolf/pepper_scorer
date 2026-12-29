@@ -13,6 +13,8 @@ interface Skill {
   label: string;
   /** Standard deviation, in tricks, of misjudging a hand. */
   noise: number;
+  /** Added to every bid's value. Whoever overrates their hand wins the auction, so a poor judge should hold back. */
+  bidding: number;
   strategy: Strategy;
   cards: (rng: Rng) => CardPlayer;
 }
@@ -32,9 +34,9 @@ const beginnerPlayer = (rng: Rng): CardPlayer => view => {
 
 /** Match results between the levels are in docs/bot-strategy.md. */
 export const SKILLS = {
-  beginner: { label: 'Beginner', noise: 0.55, strategy: { ...TUNED, useScore: false, noBower: 0 }, cards: beginnerPlayer },
-  regular: { label: 'Regular', noise: 0.4, strategy: TUNED, cards: () => heuristicPlayer },
-  expert: { label: 'Expert', noise: 0.1, strategy: TUNED, cards: rng => expertPlayer(40, rng) },
+  beginner: { label: 'Beginner', noise: 0.45, bidding: 0, strategy: { ...TUNED, useScore: false, noBower: 0 }, cards: beginnerPlayer },
+  regular: { label: 'Regular', noise: 0.35, bidding: -0.1, strategy: TUNED, cards: () => heuristicPlayer },
+  expert: { label: 'Expert', noise: 0.05, bidding: 0, strategy: TUNED, cards: rng => expertPlayer(40, rng) },
 } satisfies Record<string, Skill>;
 export type SkillName = keyof typeof SKILLS;
 
@@ -75,7 +77,7 @@ export const moodFor = (p: Player, rng: Rng): StyleName =>
 export function makeBot(p: Player, mood: StyleName, rng: Rng): Bot {
   const skill: Skill = SKILLS[p.skill];
   const traits = PERSONALITIES[STYLES[mood].traits ?? 'steady'];
-  return { strategy: skill.strategy, personality: { ...traits, noise: skill.noise }, cards: skill.cards(rng) };
+  return { strategy: skill.strategy, personality: { ...traits, noise: skill.noise, bidding: traits.bidding + skill.bidding }, cards: skill.cards(rng) };
 }
 
 /** "a cautious expert" */
