@@ -194,15 +194,29 @@ describe('practice game', () => {
   });
 
   it('owns up when a bid is a coin flip', () => {
-    const bidHint = (cards: string) => {
+    const bidHint = (cards: string, scores: [number, number] = [0, 0], first: Array<number | null> = []) => {
       const mine = parseHand(cards);
       const rest = Array.from({ length: 24 }, (_, c) => c).filter(c => !mine.includes(c));
-      const hand = startHand(4, false, [mine, rest.slice(0, 6), rest.slice(6, 12), rest.slice(12)]);
-      return hint(nextDecision(hand)!, viewFor(hand, 1), [0, 0], () => 0.5).text;
+      const hand = startHand(4 - first.length, false, [mine, rest.slice(0, 6), rest.slice(6, 12), rest.slice(12)]);
+      for (const level of first) act(hand, { kind: 'bid', level });
+      return hint(nextDecision(hand)!, viewFor(hand, 1), scores, () => 0.5).text;
     };
     expect(bidHint('JC KC 9C KH JD KS')).toMatch(/^Bid 4\..*close call.*one time in four, so a pass is reasonable too/);
     expect(bidHint('JC KC 9C AH JD KS')).toMatch(/^Bid 4\./);
     expect(bidHint('JC KC 9C AH JD KS')).not.toContain('close call');
+
+    // A made bid can still lose, and that can make a moon better than a 5.
+    const strong = 'JS JC KS QS KD JD';
+    expect(bidHint(strong)).toMatch(/^Bid 5\./);
+    expect(bidHint(strong, [30, 41])).toMatch(/^Bid a moon\..*A 5 is safer, but with them at 41, one trick wins them the game/);
+    expect(bidHint(strong, [38, 41])).toMatch(/^Bid 5\./);
+    expect(bidHint(strong, [38, 41])).not.toContain('Careful');
+    expect(bidHint('JC KC 9C KH JD KS', [20, 40])).toMatch(/^Bid 4\..*with them at 40, taking two tricks wins them the game even if/);
+
+    // No bower: being desperate isn't reason enough for a poor hand. A likely set beats letting them win.
+    expect(bidHint('KD 10D 9D AH JC KS', [30, 41])).toMatch(/^Pass\./);
+    expect(bidHint('QH 10H 9H KS 9C 10D', [25, 38], [0, null, null])).toMatch(/^Bid 5\..*probably go set, but their 4 would win them the game/);
+    expect(bidHint('QH 10H 9H KS 9C 10D', [25, 41], [0, null, null])).toMatch(/^Pass\./);
   });
 
   it('describes stops the way players do', () => {

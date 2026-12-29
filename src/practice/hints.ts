@@ -10,7 +10,7 @@ import { ACE, KING, LEFT, NO_TRUMP, POWER, SUIT_OF, bySuit, trickValue, type Car
 import { handTricks, hasBower } from '../sim/evaluate';
 import { partnerOf, teamOf, type Action, type Decision, type SeatView } from '../sim/hand';
 import { expertPlayer } from '../sim/solver';
-import { BID_POINTS, STEADY, TUNED, bestTrump, facingDefeat } from '../sim/strategy';
+import { BID_POINTS, STEADY, TUNED, bestTrump, facingDefeat, sideLosers } from '../sim/strategy';
 import { announce, say } from '../sim/talk';
 import {
   BID_WORDS, NUMBER_WORDS, SUIT_WORD, SUIT_WORDS, TRICKS_NEEDED, TRUMP_WORDS, aBid, cardWords, list, plural, sentence,
@@ -37,6 +37,14 @@ function bestCard(view: SeatView, rng: Rng): Card {
   const rest = pv.hand.filter(c => c !== usual).sort((a, b) => trickValue(a, -1, pv.trump) - trickValue(b, -1, pv.trump)
     || POWER[pv.trump][a] - POWER[pv.trump][b]);
   return expertPlayer(WORLDS, rng)({ ...pv, hand: [usual, ...rest] });
+}
+
+/** The defenders' tricks that would win them the game although we make this bid, in words; null if none would. */
+function stillLose(bid: number, us: number, them: number): string | null {
+  for (let n = 1; n <= 6 - TRICKS_NEEDED[bid]; n++) {
+    if (wins(them + n, us + BID_POINTS[bid])) return n === 1 ? 'one trick' : `taking ${plural(n, 'trick')}`;
+  }
+  return null;
 }
 
 /** "about 4 or 5 tricks": never more precise than the estimate deserves. */
@@ -74,15 +82,22 @@ function reason(action: Action, d: Decision, view: SeatView, scores: readonly [n
             : thin ? 'With so few trumps, that\'s too risky for' : 'That\'s just short of'} ${aBid(level + 1)}.${bowerless(hand, call.trump)}`;
       }
       if (action.level >= 3) {
-        return `Bid ${aBid(action.level)}. With ${calling}, this hand has a real chance to take every trick.`;
+        const safer = level < 1 && value >= TUNED.bid[1] - 0.2 && stillLose(1, us, them);
+        return `Bid ${aBid(action.level)}. With ${calling}, this hand has ${sideLosers(hand, call.trump) >= 2 && call.trump !== NO_TRUMP ? 'some' : 'a real'} chance to take every trick.${
+          safer ? ` A 5 is safer, but with them at ${them}, ${safer} wins them the game even if you make it.` : ''}`;
       }
       const spare = value - (call.trump === NO_TRUMP ? TUNED.bidNoTrump : TUNED.bid)[action.level];
-      const why = spare >= 0.2 || action.level > 1 ? ''
+      const theirs = level >= 0 && view.bidder !== partnerOf(view.seat) && wins(them + BID_POINTS[level], us);
+      const danger = stillLose(action.level, us, them);
+      const why = theirs && value < TRICKS_NEEDED[action.level] - 0.75
+        ? ` You'll probably go set, but their ${BID_WORDS[level]} would win them the game.`
+        : spare >= 0.2 || action.level > 1 ? ''
         : wins(them + (level >= 0 ? BID_POINTS[level] : 4), us)
           ? ' It\'s risky, but letting them have the bid could lose the game.'
           : ` It's a close call: a bid like this goes set ${spare < -0.15 ? 'at least one time in three' : 'about one time in four'}, so ${
             action.level === 1 && level < 0 && value >= TUNED.bid[0] + 0.2 ? 'a 4' : 'a pass'} is reasonable too.`;
-      return `Bid ${BID_WORDS[action.level]}. With ${calling}, your hand is good for ${worth}, counting the card your partner will pass you.${why}${bowerless(hand, call.trump)}`;
+      return `Bid ${BID_WORDS[action.level]}. With ${calling}, your hand is good for ${worth}, counting the card your partner will pass you.${why}${
+        danger ? ` Careful: with them at ${them}, ${danger} wins them the game even if you make your bid.` : ''}${bowerless(hand, call.trump)}`;
     }
     case 'trump': {
       const value = about(handTricks(hand, action.trump, false));
@@ -117,6 +132,7 @@ function reason(action: Action, d: Decision, view: SeatView, scores: readonly [n
       const sure = view.talk.reduce((n, t) => n + t.talk.on, 0);
       if (action.choice === 'play') {
         if (sure > 0) return `Play. Between you, you have ${NUMBER_WORDS[sure]} on, which is a sure stop in trump. Always stay on one of those.`;
+        if (level <= 2 && wins(us + 1, them + BID_POINTS[level])) return 'Play. One trick is all you need to win the game.';
         if (foldLoses) return 'Play. Folding would give them the points they need to win the game.';
         return 'Play. Between you, you have enough stops to expect a trick, and maybe to set them.';
       }

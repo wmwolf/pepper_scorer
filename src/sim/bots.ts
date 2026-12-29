@@ -53,7 +53,8 @@ export function decide(
   switch (d.kind) {
     case 'bid': {
       const call = chooseBid(
-        view.hand, view.level, view.bidder > 0 && view.bidder === partnerOf(view.seat), score, strategy, personality, rng);
+        view.hand, view.level, view.bidder > 0 && view.bidder === partnerOf(view.seat), score, strategy, personality, rng,
+        view.bids.some(b => b.seat === partnerOf(view.seat)));
       if (call) plans[view.seat] = call.trump;
       return { kind: 'bid', level: call ? call.level : null };
     }
