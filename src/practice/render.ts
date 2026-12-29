@@ -8,6 +8,7 @@ import { NO_TRUMP, SUIT_OF, POWER, type Card } from '../sim/cards';
 import { handCode, nextDecision, partnerOf, seatAfter, teamOf, type Decision, type HandState } from '../sim/hand';
 import { isBulletproof, say, type Talk } from '../sim/talk';
 import type { Hint } from './hints';
+import { reviewHtml, reviewPrompt, type Review } from './reviewView';
 import { describePlayer } from './table';
 import { cardsDown, handNumber, myDecision, myView, onlyMove, outcome, partnerAdvice, partnerCards, sittingOut, type Session } from './session';
 import {
@@ -30,13 +31,18 @@ export interface Screen {
   settling: boolean;
   /** I looked at my cards before my turn to bid. */
   peeked: boolean;
+  /** The finished hand's review, once there is one. */
+  review: Review | null;
+  /** "This looks wrong" was tapped: copied, or the text to copy by hand if the browser wouldn't. */
+  report: 'copied' | { text: string } | null;
   /** The seat that has just acted, so what it said can catch the eye. */
   moved: number | null;
 }
 
-const nameOf = (s: Session, seat: number): string => (seat === s.me ? 'You' : esc(s.game.state.players[seat - 1]));
+export { esc };
+export const nameOf = (s: Session, seat: number): string => (seat === s.me ? 'You' : esc(s.game.state.players[seat - 1]));
 /** "You lead" / "Gus leads". */
-const does = (s: Session, seat: number, verb: string): string => `${nameOf(s, seat)} ${verb}${seat === s.me ? '' : 's'}`;
+export const does = (s: Session, seat: number, verb: string): string => `${nameOf(s, seat)} ${verb}${seat === s.me ? '' : 's'}`;
 
 /**
  * Suits are drawn, not typed: phones take ♥ and ♣ from different fonts, at very different sizes.
@@ -51,7 +57,7 @@ const SUIT_SHAPES = [
 const suitSvg = (suit: number): string =>
   `<svg class="pt-suit" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="${SUIT_SHAPES[suit]}"/></svg>`;
 
-function cardHtml(card: Card, trump: number | null, cls = '', attrs = ''): string {
+export function cardHtml(card: Card, trump: number | null, cls = '', attrs = ''): string {
   const suit = printedSuit(card);
   const b = bower(card, trump);
   const tag = attrs.includes('data-do') ? 'button' : 'div';
@@ -102,15 +108,14 @@ export function saying(h: HandState): Record<number, { text: string; quiet?: boo
   return said;
 }
 
-const btn = (text: string, action: string, arg: string | number = '', cls = '', attrs = ''): string =>
+export const btn = (text: string, action: string, arg: string | number = '', cls = '', attrs = ''): string =>
   `<button type="button" class="pt-btn ${cls}" data-do="${action}" data-arg="${arg}" ${attrs}>${text}</button>`;
 
 /** `bidder` is only the highest so far until everyone has had a turn. */
 const stillBidding = (h: HandState): boolean => nextDecision(h)?.kind === 'bid';
 
 /** Dealer, and what the winning bidder is playing: "5 (heart)". */
-function chips(s: Session, seat: number): string {
-  const h = s.hand;
+export function chips(s: Session, seat: number, h: HandState = s.hand): string {
   const dealer = h.dealer === seat ? '<span class="pt-dealer">Dealer</span>' : '';
   if (h.bidder !== seat || stillBidding(h)) return dealer;
   const bid = ['4', '5', '6', 'Moon', 'Double'][h.level];
@@ -303,9 +308,10 @@ function resultHtml(s: Session, screen: Screen): string {
   }
   const caller = o.bidder > 0 && h.play && [1, 2, 3, 4].some(x => sayonara(h, x));
   const shout = o.bidder > 0 && isBigFour(handCode(h)) ? 'A big four!' : caller ? 'Sayonara!' : '';
+  const reviewButton = s.log?.actions.length ? btn('Review this hand', 'review', '', 'plain') : '';
   const signed = (n: number) => (n > 0 ? `+${n}` : n < 0 ? `−${-n}` : '0');
   const points = o.bidder > 0 ? `<p class="pt-ask mt-1">Your team ${signed(o.us)}, their team ${signed(o.them)}</p>` : '';
-  if (!over) return `${shout ? `<p class="pt-ask text-2xl">${shout}</p>` : ''}<p class="pt-ask text-lg">${head}</p><p class="pt-sub">${sub}</p>${points}<div class="pt-acts">${btn('Next hand', 'next')}</div>`;
+  if (!over) return `${shout ? `<p class="pt-ask text-2xl">${shout}</p>` : ''}<p class="pt-ask text-lg">${head}</p><p class="pt-sub">${sub}</p>${points}<div class="pt-acts">${btn('Next hand', 'next')}${reviewButton}</div>${reviewPrompt(s, screen.review)}`;
 
   const won = s.game.getWinner() === teamOf(s.me);
   const [a, b] = s.game.getScores();
@@ -313,7 +319,8 @@ function resultHtml(s: Session, screen: Screen): string {
   return `<p class="pt-ask text-2xl">${won ? `You win ${us} to ${them}!` : `They win ${them} to ${us}`}</p>
     <p class="pt-sub">${shout ? `${shout} ` : ''}${head}. ${sub}</p>
     <p class="pt-sub mt-1">${whoWasWho(s)}</p>
-    <div class="pt-acts">${btn('Play again', 'again')}${btn('Change the bots', 'setup', '', 'plain')}</div>
+    <div class="pt-acts">${btn('Play again', 'again')}${reviewButton}${btn('Change the bots', 'setup', '', 'plain')}</div>
+    ${reviewPrompt(s, screen.review)}
     ${screen.awards?.length ? `<div class="pt-awards">${screen.awards.map(generateAwardCardHTML).join('')}</div>` : ''}`;
 }
 
@@ -350,6 +357,15 @@ function panelHtml(s: Session, screen: Screen): string {
     : `<p class="pt-sub">${exchangeNote(s)}</p>`}`;
 }
 
+function reportHtml(screen: Screen): string {
+  if (screen.report === 'copied') return '<p class="pt-foot" role="status">Copied. Paste it into a message and say what looked wrong.</p>';
+  if (screen.report) {
+    return `<div class="pt-report"><label for="pt-report">Copy this, and say what looked wrong:</label>
+      <textarea id="pt-report" readonly rows="5">${esc(screen.report.text)}</textarea></div>`;
+  }
+  return '<div class="pt-foot"><button type="button" class="pt-link" data-do="report">This looks wrong</button></div>';
+}
+
 export function gameHtml(s: Session, screen: Screen): string {
   const [a, b] = s.game.getScores();
   const [us, them] = teamOf(s.me) === 0 ? [a, b] : [b, a];
@@ -363,10 +379,11 @@ export function gameHtml(s: Session, screen: Screen): string {
       </div>
       <button type="button" class="pt-menu" data-do="new">New game</button>
     </div>
-    <div class="pt-play ${over ? 'over' : ''}">
+    ${screen.review?.open && !screen.confirmingNew ? reviewHtml(s, screen.review) : `<div class="pt-play ${over ? 'over' : ''}">
       ${over ? '' : tableHtml(s, screen)}
       ${over ? '' : handHtml(s, screen)}
       <div class="pt-panel" aria-live="polite">${panelHtml(s, screen)}</div>
-    </div>
+    </div>`}
+    ${reportHtml(screen)}
   </div>`;
 }
