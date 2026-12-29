@@ -114,6 +114,18 @@ approximate. Average gain over passing, in net points (us minus them), as openin
 
 **A made bid can still lose.** With them at 41 one trick wins it, at 40 two, whatever you bid. So:
 
+- **So never bid a 4 that lets them win by losing** (`allOrNothing`). Chance of winning at 27-41, first to speak, by hand value:
+
+  | Value | Pass | 4 | 5 | Moon |
+  | :-- | --: | --: | --: | --: |
+  | 3.5 | 9.4% | 8.6% | 5.3% | 5.9% |
+  | 4 | 8.8% | 8.7% | 7.5% | 8.6% |
+  | 4.5 | 9.1% | 9.8% | 10.3% | 11.6% |
+  | 5 | 8.4% | 12.3% | 16.3% | 18.3% |
+
+  Below 4.4 (4.8 once partner has passed) or without a bower, pass. Above it bid what the hand must really do: a 5 at 40, a
+  moon at 41, where a 5 needs every trick too. Worth 4 to 5 points of winning chance on a hand at 35-41 and 36-41, 1.5 at
+  27-41 and 38-41, and under half a point with them at 40.
 - **At 41 and well behind, a moon can beat a safe 5.** Right, left, king, queen of spades and king-jack of diamonds, chance of
   winning the game (rest of the game played out by bots):
 
@@ -297,6 +309,15 @@ clear, so bidding advice does not hang on these details.
 The solver behind the hints sees every hand face up, so it doesn't value luring. Overriding it with this rule
 gains about 5 points in the spots where they differ from two trumps (12 if two or more trumps beat ours) and ties from
 three. With only one trick to spare and two trumps the solver is better, so it decides (`leadWithoutWinner` in `hints.ts`).
+
+**Take the trick, or duck and hope for partner?** Take it. A reported hint ducked a ten with the nine, holding the
+ace, because partner might have had something higher. Over 8,800 real positions (a defender second to play holds the
+ace and a card below the bidder's side-suit lead), playing the ace averages 2.8 defender tricks against 2.1, and sets
+the bidder 69% of the time against 41%. The gap closes as more unseen cards beat the lead: with two or more it is about even.
+Two things misled the solver. It dealt the hidden cards evenly, so the player sitting out held trumps they would have
+passed; and it plays each deal face up, which always knows whether partner can cover. It now weighs deals by what people
+did, and its pick must also win clearly when nobody sees the other hands. Against the old version on the same deals:
+experts give up about 0.05 fewer tricks as bidder and take about 0.05 more as defenders (each about 2-3 standard errors).
 
 **Once trumps are drawn, run them before leading a loser.** The defenders have to throw cards away, and may throw the one
 that beats it. Tricks taken from there, by leading the loser right away or after running trumps:

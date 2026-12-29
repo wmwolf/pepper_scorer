@@ -20,6 +20,11 @@ export interface PlayView {
   /** voids[player][suit] = 1 once that player has failed to follow that (effective) suit. */
   voids: Uint8Array[];
   tricksWon: [number, number, number];
+  /**
+   * How well a guess at the hidden cards fits what everyone has done, from 0 to 1. `hands` are the cards still
+   * held, by player; `out` is the hand of the bidder's partner, who sits out.
+   */
+  odds?: (hands: Card[][], out: Card[]) => number;
 }
 
 export type CardPlayer = (view: PlayView) => Card;

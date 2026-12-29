@@ -76,6 +76,8 @@ export interface Strategy {
   useScore: boolean;
   /** How far to lower bidding thresholds when the opponents are one bid from winning. */
   desperation: number;
+  /** Hand value needed to bid at all when a made 4 would still let them win. A bit more once partner has passed. */
+  allOrNothing: number;
 }
 
 export interface Personality {
@@ -193,6 +195,14 @@ export function chooseBid(
     if (s.sixNeedsRight && !hand.some(c => POWER[trump][c] === RIGHT)) level = Math.min(level, 1);
   }
   if (level <= high && value + p.bidding >= suicide) level = high + 1;
+  if (s.useScore && level > high && level <= 1) {
+    // A bid they can beat by losing: the tricks it lets them have would win them the game. A 4 is then never
+    // right. Pass, or bid what the hand must really do: five tricks, or all six (so a moon, for what it's worth).
+    const givesGame = (l: number) => wins(score.them + 2 - l, score.us + BID_POINTS[l]);
+    const bar = high >= 0 ? -Infinity : partnerDone ? s.allOrNothing + 0.4 : s.allOrNothing;
+    if (level === 0 && givesGame(0)) level = value + p.bidding >= bar && (trump === NO_TRUMP || hasBower(hand, trump)) ? 1 : -1;
+    if (level === 1 && givesGame(1)) level = 3;
+  }
   if (level <= high) return null;
   if (s.useScore) {
     // Never bid more than it takes to win the game, whatever tricks they pick up along the way.
@@ -256,7 +266,7 @@ export const FIRST_GUESS: Strategy = {
   stayRefused: [1.5, 1.5],
   grantTwo: 4, grantOne: 5, grantOneOnFive: 5,
   moonLosers: 0, oneToWin: 0,
-  useScore: false, desperation: 0,
+  useScore: false, desperation: 0, allOrNothing: 0,
 };
 
 /**
@@ -274,5 +284,5 @@ export const TUNED: Strategy = {
   stayRefused: [1.5, 1.5],
   grantTwo: 4, grantOne: 4.25, grantOneOnFive: 4.25,
   moonLosers: 0.5, oneToWin: 1,
-  useScore: true, desperation: 0.3,
+  useScore: true, desperation: 0.3, allOrNothing: 4.4,
 };

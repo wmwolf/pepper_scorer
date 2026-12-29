@@ -1,12 +1,12 @@
 // Bots answering the questions hand.ts asks. A bot sees only its SeatView, never the other hands.
 
-import { SUIT_OF, type Card, type Rng } from './cards';
+import { NO_TRUMP, SUIT_OF, type Card, type Rng } from './cards';
 import { heuristicPlayer, type CardPlayer, type PlayView } from './cardplay';
 import { chooseDiscard, choosePass, handTricks } from './evaluate';
 import { defendersOf, partnerOf, teamOf, type Action, type Decision, type SeatView } from './hand';
 import {
   asksAgain, bestTrump, chooseBid, defend, facingDefeat, grants, jitter, playsAfterRefusal,
-  type Personality, type Standing, type Strategy,
+  STEADY, TUNED, type Personality, type Standing, type Strategy,
 } from './strategy';
 import { announce, hear } from './talk';
 
@@ -18,6 +18,65 @@ export interface Bot {
 
 /** The trump each seat had in mind when it bid. Losing it is harmless: the bot thinks again. */
 export type Plans = Record<number, number>;
+
+const DOUBLE_MOON = 4;
+const SURE: Personality = { ...STEADY, noise: 0 };
+const never: Rng = () => 0.5;
+/** How much each unusual choice counts against a guess. Partners nearly always pass their best trump. */
+const ODD = { pass: 0.03, discard: 0.4, call: 0.1, bid: 0.3, talk: 0.4 };
+
+/**
+ * Judges guesses at the hidden cards by what people did: the bidder's partner passed their best trump, so any
+ * trump they still hold is a lower one; the bidder gave up their least useful card and called their best suit;
+ * and defenders said what stops they had. People don't always do the usual thing, so nothing is ruled out.
+ */
+function oddsFor(v: SeatView): PlayView['odds'] {
+  const trump = v.trump!;
+  const order = [v.bidder, ...defendersOf(v.bidder)];
+  const played: Card[][] = [[], [], []];
+  for (const cards of [...v.tricks.map(t => t.cards), v.trick]) for (const p of cards) played[order.indexOf(p.seat)].push(p.card);
+  /** Would this hand have called this suit, and bid this much? */
+  const known = new Map<number, number>();
+  const called = (hand: Card[]): number => {
+    const key = hand.reduce((bits, c) => bits | (1 << c), 0);
+    const before = known.get(key);
+    if (before !== undefined) return before;
+    const best = bestTrump(hand, TUNED, SURE, never, v.pepper);
+    const enough = (best.trump === NO_TRUMP ? TUNED.bidNoTrump : TUNED.bid)[v.level] - 0.5;
+    const odds = (best.trump === trump ? 1 : ODD.call) * (v.pepper || best.value >= enough ? 1 : ODD.bid);
+    known.set(key, odds);
+    return odds;
+  };
+  return (hands, out) => {
+    let odds = 1;
+    const held = [...played[0], ...hands[0]]; // the bidder's six, after the swap
+    if (v.seat === v.bidder) {
+      if (v.passed !== null && choosePass([...out.filter(c => c !== v.discarded), v.passed], trump) !== v.passed) odds = ODD.pass;
+    } else if (v.level === DOUBLE_MOON) odds = called(held);
+    else {
+      // The likeliest swap that leaves these hands.
+      odds = 0;
+      const top = choosePass(out, trump);
+      const usual = held.filter(c => choosePass([top, c], trump) === c);
+      const usualPass = usual.length > 0 ? 1 : ODD.pass;
+      for (const passed of usual.length > 0 ? usual : held) {
+        if (usualPass <= odds) break;
+        const kept = held.filter(c => c !== passed);
+        for (const discarded of out) {
+          const swap = usualPass * (chooseDiscard([...kept, discarded], trump) === discarded ? 1 : ODD.discard);
+          if (swap > odds) odds = Math.max(odds, swap * called([...kept, discarded]));
+        }
+      }
+    }
+    for (const { seat, talk } of v.talk) {
+      if (seat === v.seat) continue;
+      const i = order.indexOf(seat);
+      const would = announce([...played[i], ...hands[i]], trump, 0);
+      if (would.on + would.longOn !== talk.on + talk.longOn || would.off + would.longOff !== talk.off + talk.longOff) odds *= ODD.talk;
+    }
+    return odds;
+  };
+}
 
 /** What the three players in a trick-taking phase know, in cardplay's bidder-relative terms. */
 export function playViewOf(v: SeatView): PlayView {
@@ -39,6 +98,7 @@ export function playViewOf(v: SeatView): PlayView {
   return {
     trump: v.trump!, me: order.indexOf(v.seat), hand: v.hand, seen, voids, tricksWon,
     trick: v.trick.map(({ seat, card }) => ({ player: order.indexOf(seat), card })),
+    odds: oddsFor(v),
   };
 }
 
