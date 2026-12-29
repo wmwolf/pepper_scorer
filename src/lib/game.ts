@@ -1287,15 +1287,13 @@ function rebuildScoreLog(gameManager: GameManager, reverseHistory: boolean) {
             let team1Score = '';
             let team2Score = '';
 
-            // If we have enough info for the bid
-            if (hand.length >= 4) {
+            // If we have enough info for the bid. A throw-in is only two characters long.
+            if (hand[1] === '0') {
+                bidDisplay = 'Pass';
+            } else if (hand.length >= 4) {
                 const bidWinner = parseInt(hand[1] || '0');
-                if (bidWinner === 0) {
-                    bidDisplay = 'Pass';
-                } else {
-                    const bidderName = labels[bidWinner - 1] || gameManager.state.players[bidWinner - 1];
-                    bidDisplay = `${bidderName} ${bidToString(hand[2] || '')} ${trumpToString(hand[3] || '')}`;
-                }
+                const bidderName = labels[bidWinner - 1] || gameManager.state.players[bidWinner - 1];
+                bidDisplay = `${bidderName} ${bidToString(hand[2] || '')} ${trumpToString(hand[3] || '')}`;
             }
 
             // Get hand classification for styling
@@ -1897,7 +1895,6 @@ function createConfettiEffect() {
           // Use aggregated series data instead of current game data for series awards
           const seriesAwardData = aggregateSeriesAwardData(
             gameManager.state.completedGames || [],
-            gameManager.state.hands,
             gameManager.state.players,
             gameManager.state.teams,
             gameManager.state.seriesWinner,

@@ -61,3 +61,17 @@ export function playerNameWillTruncate(full: string): boolean {
 export function teamNameWillTruncate(name: string): boolean {
   return (name || '').trim().length > TEAM_HEADER_MAX;
 }
+
+// Make every name distinct ("John", "John (2)"), for anything keyed by name. Two players at a table
+// can share a name, and without this their award stats would be merged into one person's.
+export function uniqueNames(names: string[]): string[] {
+  const used = new Set<string>();
+  return names.map(name => {
+    let unique = name;
+    for (let n = 2; name && (used.has(unique) || (n > 2 && names.includes(unique))); n++) {
+      unique = `${name} (${n})`;
+    }
+    used.add(unique);
+    return unique;
+  });
+}

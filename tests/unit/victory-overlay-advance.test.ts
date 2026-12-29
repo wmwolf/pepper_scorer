@@ -183,6 +183,15 @@ describe('victory overlay series buttons', () => {
     expect(document.getElementById('dynamic-victory-overlay')!.textContent).toContain('We<img src=x onerror=1>')
   })
 
+  it('labels a throw-in hand "Pass" in the score log', async () => {
+    document.body.innerHTML += '<table><tbody id="score-log"></tbody></table>'
+    const gm = completedGame(true)
+    gm.state.hands = ['10', '21DHP0', '31DHP0', '41DHP0']
+    start(gm)
+    await overlay()
+    expect(document.getElementById('score-log')!.textContent).toContain('Pass')
+  })
+
   it('builds a single overlay when the UI updates repeatedly while awards load', async () => {
     const gm = completedGame(false)
     asFirebase(gm)

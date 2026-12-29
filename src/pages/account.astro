@@ -123,8 +123,8 @@ import { getPath } from '../lib/path-utils';
         <div class="bg-amber-50 border border-amber-200 rounded-lg p-4 mb-6">
           <h3 class="text-lg font-medium text-amber-800 mb-2">Delete Abandoned Games</h3>
           <p class="text-amber-700 text-sm mb-4">
-            Remove games that you're no longer playing or that have been abandoned by other players.
-            This will clean up your active games list and remove these games from your account.
+            Find games where no hand was ever finished and nothing has happened for 30 days.
+            You'll be asked to confirm before anything is deleted. Finished games are kept.
           </p>
           <button
             id="cleanup-games-btn"
@@ -166,7 +166,7 @@ import { getPath } from '../lib/path-utils';
             Delete All Game Data
           </button>
           <p class="text-sm text-red-600">
-            This will permanently delete all your game data, but will not delete your Google account.
+            This will permanently delete your profile and games, but will not delete your Google account.
           </p>
         </div>
       </div>
@@ -179,8 +179,8 @@ import { getPath } from '../lib/path-utils';
       <div class="p-6">
         <h3 class="text-lg font-medium text-gray-900 mb-4">Confirm Cleanup</h3>
         <p class="text-gray-600 mb-6">
-          This will delete <span id="cleanup-count">0</span> abandoned game(s) from your account.
-          This action cannot be undone.
+          This will delete <span id="cleanup-count">0</span> abandoned game(s)
+          for every player in them. This action cannot be undone.
         </p>
         <div class="flex space-x-3 justify-end">
           <button id="cancel-cleanup-btn" class="px-4 py-2 border border-gray-300 rounded-md text-gray-700 hover:bg-gray-50">
@@ -199,8 +199,9 @@ import { getPath } from '../lib/path-utils';
       <div class="p-6">
         <h3 class="text-lg font-medium text-gray-900 mb-4">Confirm Account Data Deletion</h3>
         <p class="text-gray-600 mb-6">
-          This will permanently delete ALL your game data. Your Google account will remain intact,
-          but all Pepper Scorer data will be lost forever. This action cannot be undone.
+          This will permanently delete your profile, your games list, and any games you didn't share
+          with another signed-in player. Shared games stay available to the other players. You'll be
+          signed out, and your Google account will remain intact. This action cannot be undone.
         </p>
         <div class="flex space-x-3 justify-end">
           <button id="cancel-delete-btn" class="px-4 py-2 border border-gray-300 rounded-md text-gray-700 hover:bg-gray-50">
@@ -216,7 +217,7 @@ import { getPath } from '../lib/path-utils';
 </BaseLayout>
 
 <script>
-import { onAuthStateChange, getCurrentUser, getDisplayName, updateDisplayName, resetDisplayNameToGoogle } from '../lib/auth';
+import { onAuthStateChange, getCurrentUser, getDisplayName, updateDisplayName, resetDisplayNameToGoogle, signOutUser } from '../lib/auth';
 import { FirebaseGameManager } from '../lib/firebaseGameState';
 import { escapeHtml } from '../lib/html';
 import { subscribeToInvitations, acceptInvitation, declineInvitation } from '../lib/invitations';
@@ -458,7 +459,7 @@ const continueGame = (gameId) => {
 };
 
 const deleteGame = async (gameId) => {
-  if (confirm('Are you sure you want to delete this game? This action cannot be undone.')) {
+  if (confirm('Delete this game for all players? This action cannot be undone.')) {
     try {
       const success = await FirebaseGameManager.deleteGame(gameId);
       if (!success) {
@@ -557,6 +558,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   });
 
   // Cleanup games button
+  let abandonedGames = []; // found by the search, deleted only once confirmed
   const cleanupGamesBtn = document.getElementById('cleanup-games-btn');
   cleanupGamesBtn?.addEventListener('click', async () => {
     if (!currentUser) return;
@@ -565,14 +567,14 @@ document.addEventListener('DOMContentLoaded', async () => {
       cleanupGamesBtn.disabled = true;
       cleanupGamesBtn.textContent = 'Searching...';
 
-      const result = await FirebaseGameManager.cleanupAbandonedGames(currentUser.uid);
+      abandonedGames = await FirebaseGameManager.findAbandonedGames(currentUser.uid);
 
       // Show modal with actual count
       const modal = document.getElementById('confirm-cleanup-modal');
       const countSpan = document.getElementById('cleanup-count');
-      if (countSpan) countSpan.textContent = result.count.toString();
+      if (countSpan) countSpan.textContent = abandonedGames.length.toString();
 
-      if (result.count === 0) {
+      if (abandonedGames.length === 0) {
         alert('No abandoned games found to clean up.');
       } else {
         modal?.classList.remove('hidden');
@@ -612,14 +614,17 @@ document.addEventListener('DOMContentLoaded', async () => {
       confirmCleanupBtn.disabled = true;
       confirmCleanupBtn.textContent = 'Deleting...';
 
-      const result = await FirebaseGameManager.cleanupAbandonedGames(currentUser.uid);
+      // One at a time: games in the same series each rewrite that series' list.
+      let deleted = 0;
+      for (const gameId of abandonedGames) {
+        if (await FirebaseGameManager.deleteGame(gameId)) deleted++;
+      }
+      const failed = abandonedGames.length - deleted;
+      abandonedGames = [];
 
       document.getElementById('confirm-cleanup-modal')?.classList.add('hidden');
-
-      if (result.count > 0) {
-        alert(`Successfully deleted ${result.count} abandoned game(s).`);
-        await loadActiveGames(currentUser);
-      }
+      alert(`Deleted ${deleted} abandoned game(s).` + (failed ? ` ${failed} could not be deleted.` : ''));
+      await loadActiveGames(currentUser);
 
       confirmCleanupBtn.disabled = false;
       confirmCleanupBtn.textContent = 'Delete Games';
@@ -645,7 +650,13 @@ document.addEventListener('DOMContentLoaded', async () => {
       const success = await FirebaseGameManager.deleteAllUserData(currentUser.uid);
 
       if (success) {
-        alert('All game data has been deleted successfully. You will now be redirected to the home page.');
+        // Forget an online game saved on this device; a purely local one isn't account data.
+        if (JSON.parse(localStorage.getItem('currentGame') || 'null')?.firebaseGameId) {
+          localStorage.removeItem('currentGame');
+        }
+        // Signing in again recreates a profile, so staying signed in would undo part of this.
+        await signOutUser();
+        alert('Your data has been deleted successfully. You will now be redirected to the home page.');
         window.location.href = getPath('');
       } else {
         throw new Error('Failed to delete user data');

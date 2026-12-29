@@ -88,6 +88,7 @@ and every refresh — shows the SAME awards while different games vary. Do NOT r
 - Dynamic HTML is generated at runtime for victory celebrations and awards (Astro components can't be used post-build)
 - Always call `hideAllControls()` before showing phase-specific controls
 - Anything interpolated into an `innerHTML` template (names, teams, ids, scores from the database) MUST go through `escapeHtml` (`src/lib/html.ts`) — display names are attacker-controlled
+- Two players can share a name: identify players by seat, never `players.indexOf(name)`. Award stats are keyed by name, so they go through `uniqueNames` first
 - Roll back a completed hand only via `gameManager.undo()` (`requestUndo` in `game.ts`); slicing `state.hands` by hand skips the series-win rollback, the sync and the undo policy
 
 ### Working with Awards and Statistics

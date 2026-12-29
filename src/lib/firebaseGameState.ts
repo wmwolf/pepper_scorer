@@ -1,9 +1,9 @@
 // src/lib/firebaseGameState.ts
-import { ref, set, get, push, onValue, off, remove, onDisconnect, query, orderByChild, equalTo, runTransaction, type DatabaseReference } from 'firebase/database';
+import { ref, set, get, push, update, onValue, off, onDisconnect, query, orderByChild, equalTo, runTransaction, type DatabaseReference } from 'firebase/database';
 import { getFirebaseDatabase, isFirebaseConfigured } from './firebase';
 import { getCurrentUser } from './auth';
 import { createGameInvitations } from './invitations';
-import { GameManager, getCurrentPhase, type GameState } from './gameState';
+import { GameManager, getCurrentPhase, isHandComplete, type GameState } from './gameState';
 import { getPath } from './path-utils';
 import { resolveSeat, parsePresence, type DeviceRole } from './multiplayer';
 import {
@@ -514,9 +514,16 @@ export class FirebaseGameManager extends GameManager {
     // Listen for game state changes. applyRemoteState uses the monotonic version to
     // ignore our own echoes and any stale state, so no wall-clock heuristic is needed.
     const gameStateRef = ref(database, `games/${this.gameId}/gameState`);
+    let seenGame = false;
     const unsubscribeGameState = onValue(gameStateRef, (snapshot) => {
       if (snapshot.exists()) {
+        seenGame = true;
         this.applyRemoteState(snapshot.val() as GameState);
+      } else if (seenGame && this.gameId) {
+        // Was there, now isn't: someone deleted the game. Confirm before telling anyone.
+        FirebaseGameManager.isGameDeleted(this.gameId).then(deleted => {
+          if (deleted) this.gameDeletedCallback?.();
+        });
       }
     });
 
@@ -560,6 +567,12 @@ export class FirebaseGameManager extends GameManager {
       if (this.uiUpdateCallback) this.uiUpdateCallback(this.state);
     });
     this.listeners.push(() => off(advanceRef, 'value', unsubscribeAdvance));
+  }
+
+  // Notified when the game this device has open is deleted by someone else.
+  private gameDeletedCallback: (() => void) | null = null;
+  public setGameDeletedCallback(callback: () => void): void {
+    this.gameDeletedCallback = callback;
   }
 
   // Notified when the host claim moves, so the UI can say "Dave took over as host".
@@ -1530,39 +1543,73 @@ export class FirebaseGameManager extends GameManager {
     }
   }
 
-  // Delete a specific game and remove from all users' active games
-  static async deleteGame(gameId: string): Promise<boolean> {
-    if (!isFirebaseConfigured()) return false;
-
+  // True only when the server positively says the game is gone — never because a read failed.
+  static async isGameDeleted(gameId: string): Promise<boolean> {
     const database = getFirebaseDatabase();
-    if (!database) return false;
+    if (!isFirebaseConfigured() || !database) return false;
+    try {
+      return !(await get(ref(database, `games/${gameId}/metadata`))).exists();
+    } catch {
+      return false;
+    }
+  }
+
+  // Drop this device's resumable copy if it belongs to the given (deleted) game.
+  static forgetLocalCopy(gameId: string): void {
+    try {
+      const saved = JSON.parse(localStorage.getItem('currentGame') || 'null');
+      if (saved?.firebaseGameId === gameId) localStorage.removeItem('currentGame');
+    } catch { /* unreadable copy; nothing to forget */ }
+  }
+
+  // Delete a game for EVERYONE: the game itself, every player's list entry and pending invitation,
+  // and its place in its series. One multi-path update, so it either all happens or none of it does
+  // (separate removes used to drop the list entry and then fail on the game, orphaning it).
+  static async deleteGame(gameId: string): Promise<boolean> {
+    const database = getFirebaseDatabase();
+    const uid = getCurrentUser()?.uid;
+    if (!isFirebaseConfigured() || !database || !uid) return false;
 
     try {
-      // Get the game data to find all participants
-      const gameRef = ref(database, `games/${gameId}`);
-      const gameSnapshot = await get(gameRef);
+      const read = async <T>(path: string): Promise<T | null> =>
+        (await get(ref(database, path))).val() as T | null;
+      const [metadata, players] = await Promise.all([
+        read<FirebaseGameMetadata>(`games/${gameId}/metadata`),
+        read<FirebaseGamePlayer[]>(`games/${gameId}/players`)
+      ]);
 
-      if (gameSnapshot.exists()) {
-        const gameData = gameSnapshot.val() as FirebaseGameData;
+      // Always clear our own entries, so a leftover reference to a missing game goes away too.
+      const uids = new Set<string>([uid]);
+      const updates: Record<string, unknown> = {};
+      if (metadata) {
+        updates[`games/${gameId}`] = null;
+        uids.add(metadata.createdBy);
+        Object.values(players || {}).forEach(player => { if (player?.userId) uids.add(player.userId); });
+      }
+      uids.forEach(id => {
+        updates[`userGames/${id}/${gameId}`] = null;
+        updates[`invitations/${id}/${gameId}`] = null;
+      });
 
-        // Remove from creator's user games
-        if (gameData.metadata.createdBy) {
-          const creatorGameRef = ref(database, `userGames/${gameData.metadata.createdBy}/${gameId}`);
-          await remove(creatorGameRef);
-        }
-
-        // Remove from all authenticated players' user games
-        for (const player of gameData.players || []) {
-          if (player.userId) {
-            const playerGameRef = ref(database, `userGames/${player.userId}/${gameId}`);
-            await remove(playerGameRef);
+      if (metadata?.seriesId) {
+        const seriesPath = `series/${metadata.seriesId}`;
+        const series = await read<FirebaseSeriesData>(seriesPath);
+        if (series) {
+          const remaining = Object.values(series.gameIds || {}).filter(id => id && id !== gameId);
+          if (remaining.length === 0) {
+            updates[seriesPath] = null;
+          } else {
+            updates[`${seriesPath}/gameIds`] = remaining;
+            // Otherwise the other devices would be sent to a game that no longer exists.
+            if (series.currentGameId === gameId) {
+              updates[`${seriesPath}/currentGameId`] = remaining[remaining.length - 1];
+            }
           }
         }
       }
 
-      // Delete the game itself
-      await remove(gameRef);
-
+      await update(ref(database), updates);
+      FirebaseGameManager.forgetLocalCopy(gameId);
       return true;
     } catch (error) {
       console.error('Error deleting game:', error);
@@ -1570,95 +1617,62 @@ export class FirebaseGameManager extends GameManager {
     }
   }
 
-  // Find and delete abandoned games for a user
-  static async cleanupAbandonedGames(userId: string): Promise<{ count: number; deletedGames: string[] }> {
-    if (!isFirebaseConfigured()) return { count: 0, deletedGames: [] };
-
+  // Find a user's abandoned games WITHOUT changing anything: games where no hand was ever finished
+  // and nothing has happened for 30 days, plus leftover entries for games that no longer exist.
+  // Finished games are history, not abandoned.
+  static async findAbandonedGames(userId: string): Promise<string[]> {
     const database = getFirebaseDatabase();
-    if (!database) return { count: 0, deletedGames: [] };
+    if (!isFirebaseConfigured() || !database) return [];
 
-    try {
-      const userGamesRef = ref(database, `userGames/${userId}`);
-      const snapshot = await get(userGamesRef);
+    const listed = (await get(ref(database, `userGames/${userId}`))).val() as Record<string, unknown> | null;
+    const thirtyDaysAgo = Date.now() - (30 * 24 * 60 * 60 * 1000);
 
-      if (!snapshot.exists()) {
-        return { count: 0, deletedGames: [] };
-      }
-
-      const gameIds = Object.keys(snapshot.val());
-      const abandonedGames: string[] = [];
-
-      // Check each game to see if it's abandoned
-      for (const gameId of gameIds) {
-        const gameRef = ref(database, `games/${gameId}`);
-        const gameSnapshot = await get(gameRef);
-
-        if (!gameSnapshot.exists()) {
-          // Game doesn't exist, remove from user's list
-          const userGameRef = ref(database, `userGames/${userId}/${gameId}`);
-          await remove(userGameRef);
-          abandonedGames.push(gameId);
-        } else {
-          const gameData = gameSnapshot.val() as FirebaseGameData;
-
-          // Consider a game abandoned if:
-          // 1. It has no hands played (stuck in setup)
-          // 2. It hasn't been updated in over 30 days
-          const thirtyDaysAgo = Date.now() - (30 * 24 * 60 * 60 * 1000);
-          const lastUpdated = gameData.metadata.lastUpdated || gameData.metadata.createdAt;
-          const hasNoProgress = !gameData.gameState?.hands || gameData.gameState.hands.length === 0;
-          const isStale = lastUpdated < thirtyDaysAgo;
-
-          if ((hasNoProgress && isStale) || gameData.metadata.status === 'completed') {
-            try {
-              await this.deleteGame(gameId);
-              abandonedGames.push(gameId);
-            } catch (error) {
-              console.warn(`Failed to delete abandoned game ${gameId}:`, error);
-            }
-          }
-        }
-      }
-
-      return { count: abandonedGames.length, deletedGames: abandonedGames };
-    } catch (error) {
-      console.error('Error cleaning up abandoned games:', error);
-      return { count: 0, deletedGames: [] };
-    }
+    const abandoned = await Promise.all(Object.keys(listed || {}).map(async gameId => {
+      const metadata = (await get(ref(database, `games/${gameId}/metadata`))).val() as FirebaseGameMetadata | null;
+      if (!metadata) return gameId;
+      if (metadata.status === 'completed') return null;
+      if ((metadata.lastUpdated || metadata.createdAt) >= thirtyDaysAgo) return null;
+      const hands = (await get(ref(database, `games/${gameId}/gameState/hands`))).val() as string[] | null;
+      return Object.values(hands || {}).some(isHandComplete) ? null : gameId;
+    }));
+    return abandoned.filter((id): id is string => id !== null);
   }
 
-  // Delete all game data for a user
+  // Delete everything belonging to a user: profile, public search entry, games list, invitations,
+  // and games nobody else signed in for. Games shared with other registered players are left for
+  // them. Any failure stops before the profile and list are touched, so it can simply be retried.
   static async deleteAllUserData(userId: string): Promise<boolean> {
-    if (!isFirebaseConfigured()) return false;
-
     const database = getFirebaseDatabase();
-    if (!database) return false;
+    if (!isFirebaseConfigured() || !database) return false;
 
     try {
-      // Get all the user's games
-      const userGamesRef = ref(database, `userGames/${userId}`);
-      const snapshot = await get(userGamesRef);
+      const read = async <T>(path: string): Promise<T | null> =>
+        (await get(ref(database, path))).val() as T | null;
+      const [games, invitations] = await Promise.all([
+        read<Record<string, unknown>>(`userGames/${userId}`),
+        read<Record<string, unknown>>(`invitations/${userId}`)
+      ]);
 
-      if (snapshot.exists()) {
-        const gameIds = Object.keys(snapshot.val());
-
-        // Delete each game (this will also clean up references)
-        for (const gameId of gameIds) {
-          try {
-            await this.deleteGame(gameId);
-          } catch (error) {
-            console.warn(`Failed to delete game ${gameId} during user data cleanup:`, error);
-          }
-        }
+      const ownGames = await Promise.all(Object.keys(games || {}).map(async gameId => {
+        const [createdBy, players] = await Promise.all([
+          read<string>(`games/${gameId}/metadata/createdBy`),
+          read<FirebaseGamePlayer[]>(`games/${gameId}/players`)
+        ]);
+        const shared = Object.values(players || {}).some(p => p?.userId && p.userId !== userId);
+        return createdBy === userId && !shared ? gameId : null;
+      }));
+      // One at a time: games in the same series each rewrite that series' list.
+      for (const gameId of ownGames) {
+        if (gameId && !(await this.deleteGame(gameId))) return false;
       }
 
-      // Remove the user's games list
-      await remove(userGamesRef);
-
-      // Remove the user's profile
-      const userRef = ref(database, `users/${userId}`);
-      await remove(userRef);
-
+      const updates: Record<string, null> = {
+        [`users/${userId}`]: null,
+        [`directory/${userId}`]: null
+      };
+      Object.keys(games || {}).forEach(id => { updates[`userGames/${userId}/${id}`] = null; });
+      Object.keys(invitations || {}).forEach(id => { updates[`invitations/${userId}/${id}`] = null; });
+      await update(ref(database), updates);
       return true;
     } catch (error) {
       console.error('Error deleting user data:', error);
@@ -1939,7 +1953,7 @@ export class FirebaseGameManager extends GameManager {
       const state: GameState = {
         players,
         teams,
-        hands: [String(players.indexOf(this.getNextDealer()) + 1)],
+        hands: [String(this.getNextDealerSeat())],
         scores: [0, 0],
         isComplete: false,
         isSeries: true,
