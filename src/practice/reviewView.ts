@@ -119,7 +119,7 @@ function stepHtml(s: Session, log: HandLog, r: Review, step: number): string {
   const won = justTook ? ` ${does(s, justTook.winner, 'take')} the trick.` : '';
   const taken = h.tricks.filter(t => t.winner !== h.bidder).length;
   const last = log.actions.length;
-  return `<p class="pt-ask">${h.play && h.trump !== null ? `Bidder ${h.tricks.length - taken}, defenders ${taken}` : h.trump === null ? 'Bidding' : 'Before the tricks'}</p>
+  return `<p class="pt-ask">${h.play && h.trump !== null ? `Bidder ${h.tricks.length - taken} · Defenders ${taken}` : h.trump === null ? 'Bidding' : 'Before the tricks'}</p>
     ${board(s, h, { trick, mine: seat === s.me ? cardOf(action) : null, tip: differs ? cardOf(j.best) : null })}
     <div class="pt-panel" aria-live="polite">
       <div class="pt-acts pt-steps">${btn('Back', 'step', step - 1, 'plain', step === 0 ? 'disabled' : '')}<span>${step} of ${last}</span>${btn('Next', 'step', step + 1, '', step === last ? 'disabled' : '')}</div>

@@ -97,10 +97,10 @@
   background: #fff; color: #111827; border: 1px solid #b6bcc6; line-height: 1; user-select: none; padding: 0;
   box-shadow: 0 1px 2px rgb(0 0 0 / .25);
 }
-/* The rank in the corner, the suit across from it. */
+/* The rank in the corner, the suit centered below it. */
 .pc b { position: absolute; top: calc(var(--card-w) * .08); left: calc(var(--card-w) * .09); font-size: calc(var(--card-w) * .47); font-weight: 700; letter-spacing: -.06em; }
 .pt-suit { display: inline-block; width: 1em; height: 1em; vertical-align: -.12em; }
-.pc .pt-suit { position: absolute; right: calc(var(--card-w) * .1); top: calc(var(--card-w) * .62); width: calc(var(--card-w) * .46); height: calc(var(--card-w) * .46); }
+.pc .pt-suit { position: absolute; left: 50%; translate: -50%; top: calc(var(--card-w) * .62); width: calc(var(--card-w) * .46); height: calc(var(--card-w) * .46); }
 .pc.red { color: #c81e1e; }
 .pc.trump { background: #fef3c7; border-color: #d97706; }
 .pc.back { background: repeating-linear-gradient(45deg, #ffffff2e 0 1px, #0000 1px .4rem), repeating-linear-gradient(-45deg, #ffffff2e 0 1px, #0000 1px .4rem), #1e40af; border: 3px solid #fff; outline: 1px solid #b6bcc6; }

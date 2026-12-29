@@ -158,7 +158,7 @@ function recapHtml(s: Session): string {
   const h = s.hand;
   if (h.bidder === 0) return '';
   const taken = h.tricks.filter(t => t.winner !== h.bidder).length;
-  const tricks = h.play ? `<span>Bidder <strong>${h.tricks.length - taken}</strong>, defenders <strong>${taken}</strong></span>` : '';
+  const tricks = h.play ? `<span>Bidder <strong>${h.tricks.length - taken}</strong> · Defenders <strong>${taken}</strong></span>` : '';
   return `<div class="pt-recap"><div class="pt-info">${contractWords(s)}${tricks}</div>${h.play ? `<div class="pt-won" role="group" aria-label="Who won each trick">${
     h.tricks.map(t => `<div class="${t.winner === h.bidder ? 'b' : ''}">${cardHtml(t.cards.find(c => c.seat === t.winner)!.card, h.trump, 'small')}<span>${nameOf(s, t.winner)}</span></div>`).join('')}</div>` : ''}</div>`;
 }
@@ -182,7 +182,7 @@ function tableHtml(s: Session, screen: Screen): string {
     : contractWords(s);
   const playing = h.play && (d === null || d.kind === 'card');
   const taken = h.tricks.filter(t => t.winner !== h.bidder).length;
-  const tricks = playing ? `<span>Bidder <strong>${h.tricks.length - taken}</strong>, defenders <strong>${taken}</strong>${pile(h.tricks.length - taken, taken)}</span>`
+  const tricks = playing ? `<span>Bidder <strong>${h.tricks.length - taken}</strong> · Defenders <strong>${taken}</strong>${pile(h.tricks.length - taken, taken)}</span>`
     : `<span>Hand ${handNumber(s)}${h.pepper ? ', pepper round' : ''}</span>`;
   const mine = saying(h)[s.me];
   return `<div class="pt-table" data-do="skip">
