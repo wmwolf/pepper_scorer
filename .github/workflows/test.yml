@@ -56,12 +56,12 @@ jobs:
           node-version: "20"
           cache: npm
 
-      # The Firebase Realtime Database emulator is a Java process.
+      # The Firebase Realtime Database emulator is a Java process; firebase-tools needs Java 25+.
       - name: Setup Java
         uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: "21"
+          java-version: "25"
 
       - name: Install dependencies
         run: npm ci

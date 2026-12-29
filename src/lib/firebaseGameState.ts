@@ -1785,7 +1785,8 @@ export class FirebaseGameManager extends GameManager {
     }, 20000);
   }
 
-  // Override convertToSeries to create Firebase series
+  // Override convertToSeries to create Firebase series. Resolves only once the converted state has
+  // synced, so a following advance starts from a settled version.
   override convertToSeries(): Promise<void> {
     // Create Firebase series if we don't have one
     if (!this.seriesId) {
@@ -1794,22 +1795,21 @@ export class FirebaseGameManager extends GameManager {
           console.log('Firebase series ready:', seriesId);
           // Only call super.convertToSeries() and sync after Firebase series is ready
           super.convertToSeries();
-          this.syncToFirebase();
+          return this.syncToFirebase();
         } else {
           // Fallback to local series if Firebase fails
           super.convertToSeries();
-          this.syncToFirebase();
+          return this.syncToFirebase();
         }
       }).catch(error => {
         console.error('Error creating Firebase series, falling back to local:', error);
         super.convertToSeries();
-        this.syncToFirebase();
+        return this.syncToFirebase();
       });
     } else {
       // Series already exists, just convert locally
       super.convertToSeries();
-      this.syncToFirebase();
-      return Promise.resolve();
+      return this.syncToFirebase();
     }
   }
 
@@ -1825,7 +1825,16 @@ export class FirebaseGameManager extends GameManager {
   // Awaitable series advance: create the next game (or fall back to the same node) and navigate to
   // it. Shared by the normal Next Game flow and the host force-advance failsafe. Resolves once
   // navigation has been initiated (or the local fallback synced).
-  public async advanceSeriesAndNavigate(): Promise<void> {
+  // Repeat calls while one is in flight (a double-click) share it rather than spawning extra games.
+  private seriesAdvanceInFlight: Promise<void> | null = null;
+  public advanceSeriesAndNavigate(): Promise<void> {
+    this.seriesAdvanceInFlight ??= this.performSeriesAdvance().finally(() => {
+      this.seriesAdvanceInFlight = null;
+    });
+    return this.seriesAdvanceInFlight;
+  }
+
+  private async performSeriesAdvance(): Promise<void> {
     if (!this.state.isSeries || !this.seriesId) {
       // Fallback path: the new game re-uses the current game node, so carry the sync version
       // forward (super.startNextGame() rebuilds state without a version; without this the
@@ -1879,6 +1888,102 @@ export class FirebaseGameManager extends GameManager {
     await this.advanceSeriesAndNavigate();
   }
 
+  // Start a brand-new synced series after this one finishes: same table, dealer rotated, 0-0.
+  // Like startNextGame, this OWNS navigation. Resolves false if it could not be created, in which
+  // case nothing has moved and the caller can say so.
+  private newSeriesInFlight: Promise<boolean> | null = null;
+  public startNewSeriesAndNavigate(): Promise<boolean> {
+    this.newSeriesInFlight ??= this.performStartNewSeries().finally(() => {
+      this.newSeriesInFlight = null;
+    });
+    return this.newSeriesInFlight;
+  }
+
+  private async performStartNewSeries(): Promise<boolean> {
+    const database = getFirebaseDatabase();
+    const currentUser = getCurrentUser();
+    if (!isFirebaseConfigured() || !database || !currentUser || !this.isSeriesComplete()) return false;
+
+    try {
+      const finishedSeriesRef = this.seriesId ? ref(database, `series/${this.seriesId}`) : null;
+      const finished = finishedSeriesRef
+        ? (await get(finishedSeriesRef)).val() as FirebaseSeriesData | null
+        : null;
+      // Another device already started the new series — join it instead of creating a second one.
+      if (finished?.currentGameId && finished.currentGameId !== this.gameId) {
+        window.location.href = getPath('/game?id=' + finished.currentGameId);
+        return true;
+      }
+
+      const original = (await get(ref(database, `games/${this.gameId}`))).val() as FirebaseGameData | null;
+      if (!original) return false;
+
+      const { players, teams } = this.state;
+      const state: GameState = {
+        players,
+        teams,
+        hands: [String(players.indexOf(this.getNextDealer()) + 1)],
+        scores: [0, 0],
+        isComplete: false,
+        isSeries: true,
+        seriesScores: [0, 0],
+        gameNumber: 1,
+        startTime: Date.now(),
+        version: 0
+      };
+      const newSeriesId = push(ref(database, 'series')).key!;
+      const newGameId = await this.saveSeriesGame(newSeriesId, original, state);
+      const newSeries: FirebaseSeriesData = {
+        metadata: { createdBy: currentUser.uid, createdAt: Date.now(), status: 'active' },
+        players: original.players,
+        teams: teams as [string, string],
+        currentGameId: newGameId,
+        gameIds: [newGameId],
+        seriesScores: [0, 0]
+      };
+      await set(ref(database, `series/${newSeriesId}`), newSeries);
+
+      // Point the finished series at the new game so other devices still on its victory screen are
+      // offered it. Its gameIds and scores stay as they were — the new game isn't part of it.
+      if (finished && finishedSeriesRef) {
+        await set(ref(database, `series/${this.seriesId}/currentGameId`), newGameId);
+      }
+
+      window.location.href = getPath('/game?id=' + newGameId);
+      return true;
+    } catch (error) {
+      console.error('Error starting a new series:', error);
+      return false;
+    }
+  }
+
+  // Save a new game node belonging to `seriesId`, seating the same table (and host) as `original`,
+  // and list it in every player's games. Returns the new game's id; throws if a write fails.
+  private async saveSeriesGame(seriesId: string, original: FirebaseGameData, state: GameState): Promise<string> {
+    const database = getFirebaseDatabase()!;
+    const uid = getCurrentUser()!.uid;
+    const newGameId = push(ref(database, 'games')).key!;
+    const gameData: FirebaseGameData = {
+      metadata: {
+        createdBy: uid,
+        createdAt: Date.now(),
+        status: 'active',
+        seriesId,
+        // Carry the host over: an unseated host (one laptop scoring for the table) has no write
+        // access to the new game without it. Omitted when hostless — RTDB rejects undefined.
+        ...(original.metadata.currentHost ? { currentHost: original.metadata.currentHost } : {})
+      },
+      players: original.players,
+      teams: state.teams as [string, string],
+      gameState: state
+    };
+    await set(ref(database, `games/${newGameId}`), gameData);
+
+    const uids = new Set([uid, ...original.players.flatMap(p => p.userId ? [p.userId] : [])]);
+    await Promise.all([...uids].map(id => set(ref(database, `userGames/${id}/${newGameId}`), true)));
+    return newGameId;
+  }
+
   // Create next game in Firebase series
   private async createNextGameInSeries(): Promise<string> {
     if (!isFirebaseConfigured() || !this.seriesId) return '';
@@ -1887,6 +1992,7 @@ export class FirebaseGameManager extends GameManager {
     const currentUser = getCurrentUser();
     if (!database || !currentUser) return '';
 
+    const completedState = this.state;
     try {
       // Get the original game data to preserve player authentication info
       const originalGameRef = ref(database, `games/${this.gameId}`);
@@ -1906,45 +2012,7 @@ export class FirebaseGameManager extends GameManager {
         super.startNextGame();
       }
 
-      // Create new game in Firebase
-      const newGameId = push(ref(database, 'games')).key!;
-
-      const gameData: FirebaseGameData = {
-        metadata: {
-          createdBy: currentUser.uid,
-          createdAt: Date.now(),
-          status: 'active',
-          seriesId: this.seriesId
-        },
-        // Preserve original player authentication info
-        players: originalGameData.players,
-        teams: this.state.teams as [string, string],
-        gameState: this.state
-      };
-
-      // Save new game
-      const gameRef = ref(database, `games/${newGameId}`);
-      await set(gameRef, gameData);
-
-      // Add the new game to all original participants' userGames collections
-      // This is the critical fix - ensures all players can see the new series game
-      const userGameUpdates: Promise<void>[] = [];
-
-      for (const player of originalGameData.players) {
-        if (player.userId) {
-          const userGameRef = ref(database, `userGames/${player.userId}/${newGameId}`);
-          userGameUpdates.push(set(userGameRef, true));
-        }
-      }
-
-      // Also ensure the series creator is included
-      if (!originalGameData.players.some(p => p.userId === currentUser.uid)) {
-        const creatorGameRef = ref(database, `userGames/${currentUser.uid}/${newGameId}`);
-        userGameUpdates.push(set(creatorGameRef, true));
-      }
-
-      // Wait for all user game additions to complete
-      await Promise.all(userGameUpdates);
+      const newGameId = await this.saveSeriesGame(this.seriesId, originalGameData, this.state);
 
       // Update series to point to new game
       const seriesRef = ref(database, `series/${this.seriesId}`);
@@ -1975,6 +2043,9 @@ export class FirebaseGameManager extends GameManager {
       return newGameId;
     } catch (error) {
       console.error('Error creating next game in series:', error);
+      // Undo the local advance so the caller's same-node fallback sees a completed game and
+      // actually advances + syncs it, instead of reloading straight back to the victory screen.
+      if (!this.isGameComplete()) this.state = completedState;
       return '';
     }
   }

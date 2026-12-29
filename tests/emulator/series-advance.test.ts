@@ -9,7 +9,7 @@
 //
 // Runs via `npm run test:emulator`. Requires a real Java runtime.
 
-import { beforeAll, afterEach, describe, it, expect } from 'vitest'
+import { beforeAll, afterEach, describe, it, expect, vi } from 'vitest'
 import { signOut } from 'firebase/auth'
 import { createUserWithEmailAndPassword, signInWithEmailAndPassword } from 'firebase/auth'
 import { ref, get } from 'firebase/database'
@@ -116,6 +116,42 @@ describe('series advance (Make it a Series → Next Game)', () => {
     expect(newMeta.status).toBe('active')
     expect(newMeta.seriesId).toBe(seriesId)
   })
+
+  it('carries the host over to the new game', async () => {
+    const { gm } = await completedGame()
+    await gm.convertToSeries()
+    await gm.advanceSeriesAndNavigate().catch(() => {})
+    const newId = (await seriesNode(gm.getSeriesId()!))!.currentGameId
+    const host = (await get(ref(getFirebaseDatabase()!, `games/${newId}/metadata/currentHost`))).val()
+    expect(host).toBe(getCurrentUser()!.uid)
+  })
+
+  it('a double-click creates only one new game', async () => {
+    const { gm } = await completedGame()
+    await gm.convertToSeries()
+    await Promise.all([
+      gm.advanceSeriesAndNavigate().catch(() => {}),
+      gm.advanceSeriesAndNavigate().catch(() => {}),
+    ])
+    expect((await seriesNode(gm.getSeriesId()!))!.gameIds).toHaveLength(2)
+  })
+
+  it('falls back to a synced next game on the same node when creating a new one fails', async () => {
+    const { gm, gameId } = await completedGame()
+    await gm.convertToSeries()
+    // Make the new game's payload unwritable: RTDB rejects `undefined`, after the local advance.
+    const base = Object.getPrototypeOf(FirebaseGameManager.prototype) as { startNextGame: () => void }
+    const original = base.startNextGame
+    const spy = vi.spyOn(base, 'startNextGame').mockImplementationOnce(function (this: FirebaseGameManager) {
+      original.call(this)
+      ;(this.state as unknown as Record<string, unknown>).bad = undefined
+    })
+    await gm.advanceSeriesAndNavigate().catch(() => {})
+    spy.mockRestore()
+
+    const state = (await get(ref(getFirebaseDatabase()!, `games/${gameId}/gameState`))).val() as { gameNumber: number; isComplete: boolean }
+    expect(state).toMatchObject({ gameNumber: 2, isComplete: false }) // not the completed game again
+  })
 })
 
 describe('host force-advance failsafe', () => {
@@ -139,5 +175,30 @@ describe('host force-advance failsafe', () => {
     const afterForce = await seriesNode(seriesId)
     expect(afterForce!.gameIds).toHaveLength(2)         // still exactly two — no duplicate spawned
     expect(afterForce!.currentGameId).toBe(nextGameId)
+  })
+})
+
+describe('Start New Series (after a series is won)', () => {
+  it('creates one synced 0-0 series, keeps the table and host, and leaves the old record intact', async () => {
+    const { gm, gameId } = await completedGame()
+    await gm.convertToSeries()
+    gm.state.seriesScores = [2, 0]
+    const oldSeriesId = gm.getSeriesId()!
+
+    // Double-click, then a late repeat: all must land on the same new game.
+    expect(await Promise.all([gm.startNewSeriesAndNavigate(), gm.startNewSeriesAndNavigate()])).toEqual([true, true])
+    const newId = (await seriesNode(oldSeriesId))!.currentGameId
+    expect(await gm.startNewSeriesAndNavigate()).toBe(true)
+    const old = await seriesNode(oldSeriesId)
+    expect(old!.currentGameId).toBe(newId)
+    expect(old!.gameIds).toEqual([gameId])
+
+    const db = getFirebaseDatabase()!
+    const game = (await get(ref(db, `games/${newId}`))).val()
+    expect(game.gameState).toMatchObject({ isSeries: true, gameNumber: 1, seriesScores: [0, 0], hands: ['2'] })
+    expect(game.players).toHaveLength(4)
+    expect(game.metadata.currentHost).toBe(getCurrentUser()!.uid)
+    expect(game.metadata.seriesId).not.toBe(oldSeriesId)
+    expect(await seriesNode(game.metadata.seriesId)).toMatchObject({ currentGameId: newId, gameIds: [newId] })
   })
 })
