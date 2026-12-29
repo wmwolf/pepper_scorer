@@ -2,8 +2,10 @@
 // Buttons carry data-do (and data-arg); app.ts listens for them.
 
 import { isBigFour } from '../lib/callouts';
+import { isHandComplete } from '../lib/gameState';
 import { escapeHtml as esc } from '../lib/html';
 import { generateAwardCardHTML } from '../lib/awardCard';
+import { historyHtml, scoreColor, scoreRowsHtml, teamHeading } from '../lib/scoreLog';
 import { NO_TRUMP, SUIT_OF, POWER, type Card } from '../sim/cards';
 import { handCode, nextDecision, partnerOf, seatAfter, teamOf, type Decision, type HandState } from '../sim/hand';
 import { isBulletproof, say, type Talk } from '../sim/talk';
@@ -23,6 +25,8 @@ export interface Screen {
   talk: Talk;
   hint: Hint | null;
   autoHints: boolean;
+  /** The order of the hands in the history. */
+  newestFirst: boolean;
   /** One-off message, such as why a card can't be played. */
   notice: string | null;
   awards: Award[] | null;
@@ -183,7 +187,7 @@ function tableHtml(s: Session, screen: Screen): string {
   const playing = h.play && (d === null || d.kind === 'card');
   const taken = h.tricks.filter(t => t.winner !== h.bidder).length;
   const tricks = playing ? `<span>Bidder <strong>${h.tricks.length - taken}</strong> · Defenders <strong>${taken}</strong>${pile(h.tricks.length - taken, taken)}</span>`
-    : `<span>Hand ${handNumber(s)}${h.pepper ? ', pepper round' : ''}</span>`;
+    : '';
   const mine = saying(h)[s.me];
   return `<div class="pt-table" data-do="skip">
     <div class="pt-info">${contract}${tricks}</div>
@@ -391,26 +395,48 @@ function reportHtml(screen: Screen): string {
   return '<div class="pt-foot"><button type="button" class="pt-link" data-do="report">This looks wrong</button></div>';
 }
 
+/** The scorer's history card, my team first. `held`: the hand has been scored but its last trick is still showing. */
+function historyCard(s: Session, screen: Screen, held: boolean): string {
+  const h = s.hand;
+  const mine = teamOf(s.me);
+  let hands = s.game.state.hands;
+  if (held || nextDecision(h)) {
+    // The hand on the table: its dealer, then the bid once trump is called.
+    const done = hands.filter(isHandComplete);
+    const now = h.bidder > 0 && h.trump !== null ? `${h.dealer}${h.bidder}${'456MD'[h.level]}${'CDSHN'[h.trump]}` : `${h.dealer}`;
+    hands = [...(held ? done.slice(0, -1) : done), now];
+  }
+  return `<section class="pt-history bg-white rounded-lg shadow-sm p-4" aria-label="Game history">${historyHtml({
+    newestFirst: screen.newestFirst, heads: [mine, 1 - mine].map(team => teamHeading(s.game.state, team).label),
+    rows: scoreRowsHtml(s.game, { newestFirst: screen.newestFirst, first: mine, hands }), button: 'data-do="order"',
+  })}</section>`;
+}
+
 export function gameHtml(s: Session, screen: Screen): string {
-  const [a, b] = s.game.getScores();
-  const [us, them] = teamOf(s.me) === 0 ? [a, b] : [b, a];
-  const teams = s.game.state.teams;
-  const over = !nextDecision(s.hand) && !screen.holding;
-  const o = over && screen.just === 'hand' ? outcome(s) : null;
-  const score = (now: number, gain: number) => `<b${o && gain ? ` data-from="${now - gain}"` : ''}>${now}</b>`;
+  const scores = s.game.getScores();
+  const mine = teamOf(s.me);
+  const done = !nextDecision(s.hand);
+  const over = done && !screen.holding;
+  // The score doesn't move until the last trick has been seen.
+  const held = done && screen.holding;
+  const o = held || (over && screen.just === 'hand') ? outcome(s) : null;
+  const score = (team: number, side: string) => {
+    const gain = o ? (team === mine ? o.us : o.them) : 0;
+    const now = scores[team];
+    const shown = held ? now - gain : now;
+    return `<div class="pt-score ${side}"><h2>${esc(s.game.state.teams[team])}</h2><b class="${scoreColor(shown)}"${!held && gain ? ` data-from="${now - gain}"` : ''}>${shown}</b></div>`;
+  };
+  const panel = `<div class="pt-panel" aria-live="polite">${panelHtml(s, screen)}</div>${reportHtml(screen)}`;
   return `<div class="pt">
     <div class="pt-bar">
-      <div class="pt-scores">
-        <div class="pt-score us"><span>${esc(teams[teamOf(s.me)])}</span>${score(us, o?.us ?? 0)}</div>
-        <div class="pt-score"><span>${esc(teams[1 - teamOf(s.me)])}</span>${score(them, o?.them ?? 0)}</div>
-      </div>
-      <button type="button" class="pt-menu" data-do="new">New game</button>
+      ${score(mine, 'us')}
+      <div class="pt-now"><span>Hand ${handNumber(s)}</span>
+        <button type="button" class="pt-menu" data-do="new">New game</button></div>
+      ${score(1 - mine, 'them')}
     </div>
-    ${screen.review?.open && !screen.confirmingNew ? reviewHtml(s, screen.review) : `<div class="pt-play ${over ? 'over' : ''}">
-      ${over ? recapHtml(s) : tableHtml(s, screen)}
-      ${over ? '' : handHtml(s, screen)}
-      <div class="pt-panel" aria-live="polite">${panelHtml(s, screen)}</div>
+    ${screen.review?.open && !screen.confirmingNew ? reviewHtml(s, screen.review) + reportHtml(screen) : `<div class="pt-play ${over ? 'over' : ''}">
+      <div class="pt-main">${over ? recapHtml(s) + panel : tableHtml(s, screen) + handHtml(s, screen)}</div>
+      <div class="pt-side">${over ? '' : panel}${historyCard(s, screen, held)}</div>
     </div>`}
-    ${reportHtml(screen)}
   </div>`;
 }

@@ -1,6 +1,7 @@
 ---
 // src/pages/game.astro
 import BaseLayout from '../layouts/BaseLayout.astro';
+import { historyHtml } from '../lib/scoreLog';
 ---
 
 <BaseLayout title="Current Game">
@@ -246,37 +247,7 @@ import BaseLayout from '../layouts/BaseLayout.astro';
       </div>
 
       <!-- Score Log -->
-      <div id="game-history-section" class="lg:col-span-2 bg-white rounded-lg shadow-sm p-6 transition-all duration-300">
-        <div class="flex justify-between items-center mb-4">
-          <h3 class="text-lg font-medium text-gray-900">Game History</h3>
-          <button 
-            id="reverse-history-button"
-            class="px-3 py-1 text-sm rounded-md bg-gray-100 text-gray-600 hover:bg-gray-200 flex items-center gap-1"
-            title="Toggle chronological order"
-          >
-            <svg xmlns="http://www.w3.org/2000/svg" id="history-icon" class="h-4 w-4 transition-transform" viewBox="0 0 20 20" fill="currentColor">
-              <path fill-rule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm1-11a1 1 0 10-2 0v3.586L7.707 9.293a1 1 0 00-1.414 1.414l3 3a1 1 0 001.414 0l3-3a1 1 0 00-1.414-1.414L11 10.586V7z" clip-rule="evenodd" />
-            </svg>
-            <span id="reverse-button-text">Oldest First</span>
-          </button>
-        </div>
-        <div class="overflow-x-auto">
-          <table class="min-w-full divide-y divide-gray-200">
-            <thead>
-                <tr>
-                    <th class="text-center text-sm font-medium text-gray-500">Hand</th>
-                    <th class="text-left text-sm font-medium text-gray-500 px-4">Dealer</th>
-                    <th class="text-left text-sm font-medium text-gray-500 px-4">Bid</th>
-                    <th class="text-center text-sm font-medium text-gray-500" id="log-team1">Team 1</th>
-                    <th class="text-center text-sm font-medium text-gray-500" id="log-team2">Team 2</th>
-                </tr>
-            </thead>
-            <tbody id="score-log" class="divide-y divide-gray-200">
-                <!-- Score log entries will be inserted here -->
-            </tbody>
-          </table>
-        </div>
-      </div>
+      <div id="game-history-section" class="lg:col-span-2 bg-white rounded-lg shadow-sm p-4 sm:p-6 transition-all duration-300" set:html={historyHtml()} />
     </div>
     
     <!-- This div will hold the game statistics when game is complete -->

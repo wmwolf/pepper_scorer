@@ -2,10 +2,11 @@
 
 import { escapeHtml as esc } from './html';
 import { isBigFour, isDoubleMoonSet } from './callouts';
-import { GameManager, getCurrentPhase, isPepperRound, calculateScore, isHandComplete } from './gameState';
+import { GameManager, getCurrentPhase, isPepperRound, isHandComplete } from './gameState';
 import { generateAwardCardHTML } from './awardCard';
 import { getPath } from './path-utils';
 import { shortNames } from './displayNames';
+import { NEWEST_FIRST_KEY, bidToString, scoreColor, scoreRowsHtml, teamHeading, trumpToString } from './scoreLog';
 import { type SeatPlayer } from './multiplayer';
 import {
   revealedCount,
@@ -273,31 +274,6 @@ export function loadGameState() {
 }
 
 // UI functions
-function bidToString(bid: string) {
-    switch (bid) {
-        case 'P': return '4';
-        case '4': return '4';
-        case '5': return '5';
-        case '6': return '6';
-        case 'M': return '🌙';
-        case 'D': return '🌙🌙';
-        default: return bid;
-    }
-}
-
-// Clubs and spades use the text glyph (U+FE0E), not the emoji: the emoji is always black, so it
-// disappears in dark mode.
-function trumpToString(trump: string): string {
-    switch (trump) {
-      case 'C': return '♣︎';
-      case 'D': return '♦️';
-      case 'S': return '♠︎';
-      case 'H': return '♥️';
-      case 'N': return '∅';
-      default: return trump;
-    }
-  }
-
 function hideAllControls() {
     ['player-controls', 'bid-controls', 'trump-controls',
      'decision-controls', 'tricks-controls', 'end-game-controls', 'waiting-panel',
@@ -1260,144 +1236,13 @@ function scrollToActionArea() {
     window.scrollTo(0, target);
 }
 
-// Set a score-table team header to a compact, non-wrapping label with the full team name as a
-// tooltip. A team is made of the two 0-based seats teamIndex and teamIndex+2 (0 & 2, or 1 & 3).
+// Set a score-table team header to a compact label, with the full team name as a tooltip.
 function setTeamHeader(id: string, teamIndex: number, state: GameManager['state']) {
-    const th = document.getElementById(id);
-    if (!th) return;
-    const seatA = teamIndex;
-    const seatB = teamIndex + 2;
-    const teamName = state.teams[teamIndex] || '';
-    const defaultName = `${state.players[seatA] || ''} & ${state.players[seatB] || ''}'s Team`;
-    const labels = shortNames(state.players);
-
-    let label: string;
-    if (teamName && teamName !== defaultName) {
-        label = teamName;                          // custom name — keep it (CSS truncates)
-    } else {
-        const pair = [labels[seatA], labels[seatB]].filter(Boolean).join(' & ');
-        label = pair || teamName || `Team ${teamIndex + 1}`;
-    }
-
-    th.textContent = label;
-    th.title = teamName || `Team ${teamIndex + 1}`;
-    th.style.maxWidth = '7rem';
-    th.style.overflow = 'hidden';
-    th.style.textOverflow = 'ellipsis';
-    th.style.whiteSpace = 'nowrap';
-}
-
-// Rebuild the score-log table from the current game state.
-// Extracted to module scope so both the main updateUI loop and the
-// "Edit Last Tricks" handler can refresh the log after state changes.
-function rebuildScoreLog(gameManager: GameManager, reverseHistory: boolean) {
-    const scoreLog = document.getElementById('score-log');
-    if (scoreLog) {
-        scoreLog.innerHTML = '';  // Clear existing log
-
-        // Get hands array to display
-        let handsToDisplay = [...gameManager.state.hands];
-
-        // Reverse the array if needed (but create a copy first to avoid affecting the actual game state)
-        if (reverseHistory) {
-            handsToDisplay = handsToDisplay.slice().reverse();
-        }
-
-        // Short labels for the compact Dealer/Bid cells (full name stays in the sticky banner).
-        const labels = shortNames(gameManager.state.players);
-
-        const runningScores: [number, number] = [0, 0];
-
-        // If we're showing newest first, we need to pre-calculate the running scores
-        if (reverseHistory) {
-            gameManager.state.hands.forEach((hand) => {
-                if (isHandComplete(hand)) {
-                    const [score1, score2] = calculateScore(hand);
-                    runningScores[0] += score1;
-                    runningScores[1] += score2;
-                }
-            });
-        }
-
-        handsToDisplay.forEach((hand, displayIndex) => {
-            const row = document.createElement('tr');
-
-            // Get the actual index in the original array
-            const actualIndex = reverseHistory
-                ? gameManager.state.hands.length - 1 - displayIndex
-                : displayIndex;
-
-            // Always show hand number and dealer
-            const dealer = parseInt(hand[0] || '1');
-            const dealerFull = gameManager.state.players[dealer - 1] || '';
-            const dealerName = labels[dealer - 1] || dealerFull;
-
-            // Initialize cells with known data
-            let bidDisplay = '';
-            let team1Score = '';
-            let team2Score = '';
-
-            // If we have enough info for the bid. A throw-in is only two characters long.
-            if (hand[1] === '0') {
-                bidDisplay = 'Pass';
-            } else if (hand.length >= 4) {
-                const bidWinner = parseInt(hand[1] || '0');
-                const bidderName = labels[bidWinner - 1] || gameManager.state.players[bidWinner - 1];
-                bidDisplay = `${bidderName} ${bidToString(hand[2] || '')} ${trumpToString(hand[3] || '')}`;
-            }
-
-            // Get hand classification for styling
-            const classification = gameManager.getHandClassification(actualIndex);
-
-            // Apply background color based on classification
-            switch (classification.type) {
-                case 'pass':
-                    row.classList.add('bg-green-50');
-                    break;
-                case 'forced-set':
-                    row.classList.add('bg-yellow-50');
-                    break;
-                case 'unforced-set':
-                    row.classList.add('bg-red-50');
-                    break;
-            }
-
-            // Calculate scores based on display order
-            if (isHandComplete(hand)) {
-                const [score1, score2] = calculateScore(hand);
-
-                if (reverseHistory) {
-                    // For reverse order, display the current running total first
-                    team1Score = `${runningScores[0]}`;
-                    team2Score = `${runningScores[1]}`;
-
-                    // Then decrement for the next iteration
-                    runningScores[0] -= score1;
-                    runningScores[1] -= score2;
-                } else {
-                    // For chronological order, increment as usual
-                    runningScores[0] += score1;
-                    runningScores[1] += score2;
-
-                    team1Score = `${runningScores[0]}`;
-                    team2Score = `${runningScores[1]}`;
-                }
-            }
-
-            // Show actual hand number regardless of display order
-            const handNumber = actualIndex + 1;
-
-            // Add cells with score coloring based on classification
-            row.innerHTML = `
-                <td class="py-2 text-center">${handNumber}</td>
-                <td class="py-2 px-4 text-left truncate" style="max-width:6rem" title="${esc(dealerFull)}">${esc(dealerName)}</td>
-                <td class="py-2 px-4 text-left whitespace-nowrap">${esc(bidDisplay)}</td>
-                <td class="py-2 text-center ${classification.setTeam === 0 ? 'text-red-600 font-medium' : ''}">${team1Score}</td>
-                <td class="py-2 text-center ${classification.setTeam === 1 ? 'text-red-600 font-medium' : ''}">${team2Score}</td>
-            `;
-            scoreLog.appendChild(row);
-        });
-    }
+    const el = document.getElementById(id);
+    if (!el) return;
+    const { label, full } = teamHeading(state, teamIndex);
+    el.textContent = label;
+    el.title = full;
 }
 
 // The award and statistics code, split out of the main bundle. Fetched when a game starts rather than
@@ -1436,7 +1281,7 @@ export function startGameplay(gameData: Record<string, unknown>) {
 
 
     // Initialize reverse history preference from localStorage
-    let reverseHistory = localStorage.getItem('reverseHistory') === 'true';
+    let reverseHistory = localStorage.getItem(NEWEST_FIRST_KEY) === 'true';
 
     function updateUI() {
         // Using currentHand would be for future feature needs
@@ -1461,7 +1306,7 @@ export function startGameplay(gameData: Record<string, unknown>) {
         }
     
         // Update the score log team headers. Full team names live in the sticky banner; the
-        // narrow score-table columns get a compact label so the header row never wraps.
+        // narrow score-table columns get a compact label.
         // A custom (renamed) team keeps its name (CSS-truncated); a team still on the default
         // "X & Y's Team" shows the two members' short first names instead.
         setTeamHeader('log-team1', 0, gameManager.state);
@@ -1484,7 +1329,8 @@ export function startGameplay(gameData: Record<string, unknown>) {
             }
         }
         
-        rebuildScoreLog(gameManager, reverseHistory);
+        const scoreLog = document.getElementById('score-log');
+        if (scoreLog) scoreLog.innerHTML = scoreRowsHtml(gameManager, { newestFirst: reverseHistory });
 
         renderOverrideBar(gameManager);
         showPhaseControls(gameManager);
@@ -1567,7 +1413,7 @@ export function startGameplay(gameData: Record<string, unknown>) {
             
             reverseButton.addEventListener('click', () => {
                 reverseHistory = !reverseHistory;
-                localStorage.setItem('reverseHistory', reverseHistory.toString());
+                localStorage.setItem(NEWEST_FIRST_KEY, reverseHistory.toString());
                 updateUI();
             });
         }
@@ -1654,16 +1500,7 @@ function updateScoreColor(element: HTMLElement | null, score: number) {
         'text-gray-800', 'text-orange-500'
     );
     
-    // Add appropriate color class based on score
-    if (score < 0) {
-        element.classList.add('text-red-600'); // Negative scores - danger
-    } else if (score >= 40) {
-        element.classList.add('text-orange-500'); // Very close to winning
-    } else if (score >= 28) {
-        element.classList.add('text-blue-600'); // Approaching win condition
-    } else {
-        element.classList.add('text-gray-800'); // Normal scores
-    }
+    element.classList.add(scoreColor(score));
 }
 
 function createConfettiEffect() {

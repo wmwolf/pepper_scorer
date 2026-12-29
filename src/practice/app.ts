@@ -1,6 +1,7 @@
 // Runs the practice page: draws the session, times the bots, and turns taps into actions.
 
 import { rngFromHands } from '../lib/awardRng';
+import { NEWEST_FIRST_KEY } from '../lib/scoreLog';
 import { nextDecision, type Action } from '../sim/hand';
 import { SUIT_OF } from '../sim/cards';
 import { NOTHING, announce, type Talk } from '../sim/talk';
@@ -51,7 +52,7 @@ export function startPractice(): void {
   let timer: ReturnType<typeof setTimeout> | undefined;
   let pending: (() => void) | null = null;
   const screen: Screen = {
-    holding: false, talk: { ...NOTHING }, hint: null, autoHints: store.get(HINTS_KEY) === 'on',
+    holding: false, talk: { ...NOTHING }, hint: null, autoHints: store.get(HINTS_KEY) === 'on', newestFirst: store.get(NEWEST_FIRST_KEY) === 'true',
     notice: null, awards: null, confirmingNew: false, settling: false, peeked: false, moved: null, just: null, report: null, review: null,
   };
 
@@ -235,6 +236,7 @@ export function startPractice(): void {
         draw();
         return;
       case 'review-close': if (screen.review) screen.review.open = false; draw(); return;
+      case 'order': screen.newestFirst = !screen.newestFirst; store.set(NEWEST_FIRST_KEY, String(screen.newestFirst)); draw(); return;
       case 'peek': screen.peeked = true; draw(); return;
       case 'again': begin(newSession(Math.random, readChoices(store.get(BOTS_KEY)))); return;
       case 'setup': setUp(); return;

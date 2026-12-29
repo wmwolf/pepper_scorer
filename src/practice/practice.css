@@ -2,22 +2,27 @@
 [hidden] { display: none !important; }
 
 .pt { --felt: radial-gradient(ellipse at 50% 45%, #1c7550, #14603f 55%, #0f4d32); --edge: inset 0 0 1.5rem rgb(0 0 0 / .25), 0 1px 3px rgb(0 0 0 / .3);
-  --card-w: min(14.4vw, 5rem); max-width: 56rem; margin: 0 auto; display: flex; flex-direction: column; gap: .5rem; }
+  --card-w: min(14.4vw, 5rem); max-width: 56rem; margin: 0 auto; --card-shadow: 0 1px 2px rgb(0 0 0 / .05); display: flex; flex-direction: column; gap: .5rem; }
 .pt button { touch-action: manipulation; }
 .pt :focus-visible { outline: 3px solid #f59e0b; outline-offset: 2px; }
 
-.pt-bar { display: flex; align-items: center; justify-content: space-between; gap: .5rem; font-size: .875rem; color: #374151; }
-.pt-scores { display: flex; gap: .4rem; flex: 1; min-width: 0; }
-.pt-score { display: flex; gap: .4rem; align-items: baseline; padding: .2rem .55rem; border-radius: .4rem; background: #fff; border: 1px solid #d1d5db; min-width: 0; }
-.pt-score span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.pt-score b { font-size: 1.05rem; font-variant-numeric: tabular-nums; }
-.pt-score.us { border-color: #2563eb; }
-.pt-menu { padding: .35rem .6rem; border-radius: .4rem; color: #1d4ed8; white-space: nowrap; }
+/* The score card, like the scorer's */
+.pt-bar { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: .5rem; padding: .35rem .75rem; border-radius: .5rem; background: #fff; box-shadow: var(--card-shadow); color: #374151; }
+.pt-score { min-width: 0; line-height: 1.2; }
+.pt-score.them { text-align: right; }
+.pt-score h2 { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: .875rem; font-weight: 500; }
+.pt-score b { display: block; font-size: 1.5rem; font-weight: 700; font-variant-numeric: tabular-nums; }
+.pt-now { display: flex; flex-direction: column; align-items: center; font-size: .875rem; color: #4b5563; }
+.pt-menu { padding: .15rem .6rem; border-radius: .375rem; color: #1d4ed8; white-space: nowrap; }
 .pt-menu:hover { background: #dbeafe; }
+
+/* The table and my cards; then what to do, and the history */
+:is(.pt-play, .pt-main, .pt-side) { display: flex; flex-direction: column; gap: .5rem; min-width: 0; }
+.pt-play > div { width: 100%; }
 
 /* The table */
 .pt-table {
-  position: relative; display: grid; gap: .15rem .25rem; padding: .4rem .5rem; border-radius: .75rem; background: var(--felt); box-shadow: var(--edge); color: #fff;
+  position: relative; display: grid; gap: .15rem .25rem; padding: .4rem .5rem; border-radius: .5rem; background: var(--felt); box-shadow: var(--edge); color: #fff;
   grid-template: 'info info info' auto 'top top top' auto 'left mid right' 1fr 'me me me' auto / minmax(0, 1fr) auto minmax(0, 1fr);
 }
 .pt-info { grid-area: info; display: flex; justify-content: space-between; gap: .75rem; font-size: .85rem; }
@@ -28,7 +33,7 @@
 .pt-pile i.b { background: #fbbf24; border-color: #fbbf24; }
 .pt-pile i.d { background: #fff; border-color: #fff; }
 /* The finished hand at a glance */
-.pt-recap { padding: .5rem .6rem; border-radius: .75rem; background: var(--felt); box-shadow: var(--edge); color: #fff; }
+.pt-recap { padding: .5rem .6rem; border-radius: .5rem; background: var(--felt); box-shadow: var(--edge); color: #fff; }
 .pt-recap .pt-info:only-child { justify-content: center; }
 .pt-won { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: .25rem; margin-top: .5rem; }
 .pt-won > div { display: flex; flex-direction: column; align-items: center; gap: .2rem; min-width: 0; font-size: .75rem; }
@@ -119,8 +124,7 @@
 .pt-hand .pc.gift { box-shadow: 0 0 0 3px #10b981; }
 
 /* What to do now */
-.pt-panel { background: #fff; border-radius: .75rem; padding: .5rem .7rem; border: 1px solid #e5e7eb; box-shadow: 0 1px 3px rgb(0 0 0 / .08); min-height: 7.2rem; }
-.pt-play.over { display: grid; gap: .5rem; }
+.pt-panel { background: #fff; border-radius: .5rem; padding: .5rem .75rem; box-shadow: var(--card-shadow); min-height: 7.2rem; }
 .pt-shout { font-size: 1.75rem; line-height: 1.2; font-weight: 800; text-align: center; color: #b45309; }
 .pt-shout.fresh { animation: pt-loud .7s ease-out; }
 .pt-ask { font-weight: 600; color: #111827; text-align: center; }
@@ -145,7 +149,7 @@
 .pt-report textarea { width: 100%; padding: .4rem; border: 1px solid #9ca3af; border-radius: .4rem; background: #fff; color: #111827; font: .75rem monospace; }
 .pt-review { display: flex; flex-direction: column; gap: .5rem; max-width: 40rem; width: 100%; margin: 0 auto; }
 .pt-review .pt-ask, .pt-review .pt-why { text-wrap: pretty; }
-.pt-board { display: grid; gap: .3rem; padding: .5rem; border-radius: .75rem; background: var(--felt); box-shadow: var(--edge); color: #fff; }
+.pt-board { display: grid; gap: .3rem; padding: .5rem; border-radius: .5rem; background: var(--felt); box-shadow: var(--edge); color: #fff; }
 .pt-row { display: flex; align-items: center; gap: .4rem; }
 .pt-row > div:first-child { flex: 1; min-width: 0; font-size: .85rem; line-height: 1.35; overflow-wrap: anywhere; }
 .pt-row.us > div:first-child b { color: #fde68a; }
@@ -185,9 +189,8 @@ html.dark .pt-report textarea { background: #111827; color: #e5e7eb; }
 .pt-awards { display: grid; gap: 1rem; margin-top: 1rem; grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr)); }
 
 /* Dark mode. Playing cards stay white, like real ones. */
-html.dark .pt-bar { color: #d1d5db; }
-html.dark :is(.pt-score, .pt-panel) { background: #1f2937; border-color: #374151; color: #e5e7eb; }
-html.dark .pt-score.us { border-color: #60a5fa; }
+html.dark :is(.pt-bar, .pt-panel) { background: #1f2937; color: #e5e7eb; }
+html.dark .pt-now { color: #b8c0cb; }
 html.dark .pt-shout { color: #fbbf24; }
 html.dark .pt-ask { color: #f3f4f6; }
 html.dark :is(.pt-sub, .pt-foot) { color: #b8c0cb; }
@@ -209,27 +212,28 @@ html.dark .pt-talk button { color: #f3f4f6; border-color: #6b7280; }
 html.dark .pt-talk button.some { background: #1e3a5f; border-color: #60a5fa; }
 html.dark .pt-talk button.some b { color: #93c5fd; }
 
-/* Landscape phones and wide screens: put the panel beside the table. */
+/* Wide screens: the scorer's width and columns, with the panel and history beside the table. */
 @media (min-width: 900px) and (min-height: 501px) {
-  .pt { --card-w: 5rem; max-width: 64rem; }
-  .pt-play { display: grid; grid-template-rows: auto 1fr; grid-template-columns: minmax(0, 1fr) 21rem; gap: .75rem; align-items: start; }
-  .pt-play .pt-panel { grid-column: 2; grid-row: 1 / span 2; min-height: 100%; }
-  .pt-play .pt-hand { grid-column: 1; }
-  .pt-play.over { grid-template-columns: minmax(0, 46rem); justify-content: center; }
-  .pt-play.over .pt-panel { grid-column: 1; grid-row: auto; }
+  .pt { --card-w: 5rem; max-width: 70rem; gap: 1rem; }
+  .pt-play { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 1rem; align-items: start; }
+  .pt-side { gap: 1rem; }
+  .pt-bar { padding: .75rem 1.5rem; }
+  .pt-score h2 { font-size: 1.125rem; }
+  .pt-score b { font-size: 1.875rem; }
+  .pt-now { font-size: 1rem; }
+  .pt-panel { padding: 1rem 1.5rem; min-height: 10rem; }
+  .pt-history { padding: 1.5rem; }
 }
+/* Landscape phones */
 @media (max-height: 500px) and (orientation: landscape) {
   .pt { --card-w: min(7.4vw, 3.6rem); }
   .pt-trick { --card-w: min(5.6vw, 2.7rem); }
-  .pt-play { display: grid; grid-template-rows: auto 1fr; grid-template-columns: minmax(0, 1fr) minmax(15rem, 40%); gap: .5rem; align-items: start; }
-  .pt-play .pt-panel { grid-column: 2; grid-row: 1 / span 2; min-height: 100%; }
-  .pt-play .pt-hand { grid-column: 1; padding-top: .3rem; }
+  .pt-play { display: grid; grid-template-columns: minmax(0, 1fr) minmax(15rem, 40%); align-items: start; }
+  .pt-hand { padding-top: .3rem; }
   .pt-play.over { grid-template-columns: 1fr; }
-  .pt-play.over .pt-panel { grid-column: 1; grid-row: auto; }
+  :is(.pt-score, .pt-now) { display: flex; flex-direction: row; align-items: baseline; gap: .5rem; }
+  .pt-score.them { justify-content: flex-end; }
+  .pt-score b { font-size: 1.125rem; }
 }
-@media (max-width: 380px) {
-  .pt-score { flex-direction: column; gap: 0; padding: .1rem .45rem; }
-  .pt-score span { max-width: 100%; font-size: .75rem; }
-  .pt-score b { line-height: 1.2; }
-}
+@media (max-width: 380px) { .pt-bar { padding-inline: .5rem; } .pt-score h2 { font-size: .75rem; } }
 @media (prefers-reduced-motion: reduce) { .pt * { animation: none !important; transition: none !important; } }
