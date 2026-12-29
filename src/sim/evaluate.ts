@@ -1,62 +1,110 @@
 // Hand valuation: what a player can judge by looking at six cards.
 //
-// The weights are least-squares fits to ~200,000 played-out hands, rounded to numbers a person could
-// carry around. See docs/bot-strategy.md for how they were derived and how well they predict.
+// The weights are least-squares fits to over two million played-out hands, rounded to numbers a person
+// could carry around. See docs/bot-strategy.md for how they were derived and how well they predict.
 
 /* eslint-disable no-unused-vars -- the base rule misreads parameter names in function types */
-import { ACE, KING, NO_TRUMP, POWER, QUEEN, SUIT_OF, bySuit, type Card } from './cards';
+import { ACE, KING, LEFT, NO_TRUMP, POWER, QUEEN, RIGHT, SUIT_OF, bySuit, type Card } from './cards';
 
 interface TrumpWeights {
-  base: number;
-  /** Indexed by trump power: 9, 10, -, Q, K, A, left, right. */
-  trump: Record<number, number>;
-  sideAce: number;
+  /**
+   * What the trumps are worth depends on the bowers, because one you don't hold is probably in an
+   * opponent's hand: a start, plus so much a trump (bowers included), plus something for the ace.
+   */
+  bowers: Record<'none' | 'left' | 'right' | 'both', { start: number; each: number; ace: number }>;
+  trumpKing: number;
+  /** Four or more trumps, and five or more: the small ones stop adding a full trick each. */
+  four: number;
+  five: number;
+  /** A side ace by the length of its suit (index 1 = alone). */
+  sideAce: number[];
   sideAceKing: number;
   sideKingGuarded: number;
   sideKingBare: number;
   sideVoid: number;
 }
 
-// Looking at the dealt six, before the exchange: `base` is what partner's card is worth.
+interface NoTrumpWeights {
+  start: number;
+  /** An ace by the length of its suit: with the suit led out, the small cards behind it win too. */
+  ace: number[];
+  /** Added for the king under it, in a suit of two / of three or more. */
+  aceKing: [number, number];
+  aceKingQueen: number;
+  /** Ace and queen with a third card: the king usually falls. */
+  aceQueen: number;
+  kingGuarded: number;
+  kingBare: number;
+  kingQueen: number;
+}
+
+// Looking at the dealt six, before the exchange: the start includes what partner's card is worth.
 const DEALT: TrumpWeights = {
-  base: 0.7, trump: { 1: 0.7, 2: 0.7, 4: 0.7, 5: 0.8, 6: 0.9, 7: 1.15, 8: 1.55 },
-  sideAce: 0.7, sideAceKing: 0.4, sideKingGuarded: 0.25, sideKingBare: 0.1, sideVoid: 0.2,
+  bowers: {
+    none: { start: -0.05, each: 0.95, ace: 0.2 },
+    left: { start: 0.6, each: 0.9, ace: 0.2 },
+    right: { start: 1, each: 0.9, ace: 0.15 },
+    both: { start: 1.7, each: 0.85, ace: 0.1 },
+  },
+  trumpKing: 0.1, four: -0.2, five: -0.3,
+  sideAce: [0, 0.7, 0.8, 1.1], sideAceKing: 0.3, sideKingGuarded: 0.25, sideKingBare: 0.1, sideVoid: 0.15,
 };
 // Looking at the final six, after the exchange (or a double moon, which has none).
 const HELD: TrumpWeights = {
-  base: -1.75, trump: { 1: 0.7, 2: 0.75, 4: 0.8, 5: 0.9, 6: 1.1, 7: 1.5, 8: 2.15 },
-  sideAce: 0.95, sideAceKing: 0.35, sideKingGuarded: 0.3, sideKingBare: 0.1, sideVoid: 0.5,
+  bowers: {
+    none: { start: -2.4, each: 0.95, ace: 0.4 },
+    left: { start: -1.75, each: 0.95, ace: 0.6 },
+    right: { start: -1.6, each: 1.2, ace: 0.3 },
+    both: { start: 0, each: 1, ace: 0.1 },
+  },
+  trumpKing: 0.1, four: -0.3, five: -0.55,
+  sideAce: [0, 0.95, 0.9, 1], sideAceKing: 0.25, sideKingGuarded: 0.35, sideKingBare: 0.15, sideVoid: 0.5,
 };
+const NT_DEALT: NoTrumpWeights = {
+  start: 1.45, ace: [0, 0.9, 1, 1.2, 2.1, 3], aceKing: [0.7, 0.9], aceKingQueen: 0.3, aceQueen: 0.35,
+  kingGuarded: 0.3, kingBare: 0.2, kingQueen: 0.4,
+};
+const NT_HELD: NoTrumpWeights = {
+  start: 0.05, ace: [0, 1.1, 1.15, 1.4, 2.35, 3.5], aceKing: [0.75, 1.1], aceKingQueen: 0.35, aceQueen: 0.4,
+  kingGuarded: 0.15, kingBare: 0, kingQueen: 0.35,
+};
+
+const upTo = (table: number[], n: number): number => table[Math.min(n, table.length - 1)];
+
+export const hasBower = (hand: Card[], trump: number): boolean => hand.some(c => POWER[trump][c] > ACE);
 
 /** Expected tricks for the bidding side (0-6 scale) if this hand calls `trump`. */
 export function handTricks(hand: Card[], trump: number, afterExchange: boolean): number {
   const suits = bySuit(hand, trump);
-  let v: number;
   if (trump === NO_TRUMP) {
-    v = afterExchange ? 0.7 : 1.75;
+    const w = afterExchange ? NT_HELD : NT_DEALT;
+    let v = w.start;
     for (const s of suits) {
       if (s[0] === ACE) {
-        v += afterExchange ? 1 : 0.9;
-        if (s[1] === KING) {
-          v += afterExchange ? 0.85 : 0.65;
-          if (afterExchange && s[2] === QUEEN) v += 0.35;
-        }
-        if (afterExchange && s.length >= 3) v += s.length >= 4 ? 1.45 : 0.55;
+        v += upTo(w.ace, s.length);
+        if (s[1] === KING) v += w.aceKing[s.length > 2 ? 1 : 0] + (s[2] === QUEEN ? w.aceKingQueen : 0);
+        else if (s[1] === QUEEN && s.length > 2) v += w.aceQueen;
       } else if (s[0] === KING) {
-        v += afterExchange ? -0.25 : 0.15;
-        if (s[1] === QUEEN) v += 0.25;
+        v += (s.length > 1 ? w.kingGuarded : w.kingBare) + (s[1] === QUEEN ? w.kingQueen : 0);
       }
     }
     return v;
   }
   const w = afterExchange ? HELD : DEALT;
-  v = w.base;
+  const trumps = suits[trump];
+  const right = trumps.includes(RIGHT);
+  const left = trumps.includes(LEFT);
+  const b = w.bowers[right ? (left ? 'both' : 'right') : left ? 'left' : 'none'];
+  let v = b.start + b.each * trumps.length;
+  if (trumps.includes(ACE)) v += b.ace;
+  if (trumps.includes(KING)) v += w.trumpKing;
+  if (trumps.length > 3) v += w.four;
+  if (trumps.length > 4) v += w.five;
   for (let i = 0; i < 4; i++) {
     const s = suits[i];
-    if (i === trump) {
-      for (const p of s) v += w.trump[p];
-    } else if (s.length === 0) v += w.sideVoid;
-    else if (s[0] === ACE) v += w.sideAce + (s[1] === KING ? w.sideAceKing : 0);
+    if (i === trump) continue;
+    if (s.length === 0) v += w.sideVoid;
+    else if (s[0] === ACE) v += upTo(w.sideAce, s.length) + (s[1] === KING ? w.sideAceKing : 0);
     else if (s[0] === KING) v += s.length > 1 ? w.sideKingGuarded : w.sideKingBare;
   }
   return v;

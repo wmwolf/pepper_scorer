@@ -10,7 +10,7 @@ const person = (name: string, noise: number, traits: Partial<Personality> = {}):
 export const PERSONALITIES: Record<string, Personality> = {
   steady: person('steady', 0.25),
   cautious: person('cautious', 0.3, { bidding: -0.4, moons: -0.2, noTrump: -0.2, defending: -0.8, generosity: 0.8 }),
-  bold: person('bold', 0.35, { bidding: 0.35, moons: 0.1, noTrump: 0.1, defending: 0.3, generosity: 0 }),
+  bold: person('bold', 0.35, { bidding: 0.35, moons: 0.1, noTrump: 0.1, defending: 0.3, generosity: 0, gambler: true }),
   moonshooter: person('moonshooter', 0.35, { moons: 0.4 }),
   notrumper: person('notrumper', 0.35, { noTrump: 0.6 }),
   spiteful: person('spiteful', 0.35, { spite: 0.5 }),

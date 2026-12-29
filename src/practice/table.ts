@@ -32,7 +32,7 @@ const beginnerPlayer = (rng: Rng): CardPlayer => view => {
 
 /** Match results between the levels are in docs/bot-strategy.md. */
 export const SKILLS = {
-  beginner: { label: 'Beginner', noise: 0.55, strategy: { ...TUNED, useScore: false }, cards: beginnerPlayer },
+  beginner: { label: 'Beginner', noise: 0.55, strategy: { ...TUNED, useScore: false, noBower: 0 }, cards: beginnerPlayer },
   regular: { label: 'Regular', noise: 0.4, strategy: TUNED, cards: () => heuristicPlayer },
   expert: { label: 'Expert', noise: 0.1, strategy: TUNED, cards: rng => expertPlayer(40, rng) },
 } satisfies Record<string, Skill>;

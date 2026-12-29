@@ -10,6 +10,8 @@ import { onAuthStateChange, getCurrentUser, searchUsers } from '../../src/lib/au
 import { acceptInvitation } from '../../src/lib/invitations'
 import { FirebaseGameManager } from '../../src/lib/firebaseGameState'
 
+// Emulator files run in parallel. These tests delete everything an account has, so they use accounts of
+// their own (@deletion.test): another file's alice@test.dev may be creating games at the same moment.
 const PW = 'password123'
 
 async function waitUntil(pred: () => boolean, ms = 4000): Promise<void> {
@@ -55,11 +57,11 @@ afterEach(async () => {
 // Create a COMPLETED Firebase game as Alice (seated seat 0, the host/creator). isGameComplete()
 // reads state.scores, so we can mark completion by setting scores directly, then sync.
 async function completedGame(): Promise<{ gm: FirebaseGameManager; gameId: string }> {
-  const alice = await signIn('alice@test.dev')
-  const bob = await signIn('bob@test.dev')
-  const carol = await signIn('carol@test.dev')
-  const dave = await signIn('dave@test.dev')
-  await signIn('alice@test.dev')
+  const alice = await signIn('alice@deletion.test')
+  const bob = await signIn('bob@deletion.test')
+  const carol = await signIn('carol@deletion.test')
+  const dave = await signIn('dave@deletion.test')
+  await signIn('alice@deletion.test')
   const gm = new FirebaseGameManager(['Alice', 'Bob', 'Carol', 'Dave'], ['We', 'They'])
   await gm.createFirebaseGame(SEATED([alice, bob, carol, dave]), alice)
   const gameId = gm.getGameId()!
@@ -79,7 +81,7 @@ describe('deleteGame', () => {
   it('lets any player delete a game for everyone, and tells devices that have it open', async () => {
     const { gameId } = await completedGame()
     const alice = getCurrentUser()!.uid
-    const bob = await signIn('bob@test.dev')
+    const bob = await signIn('bob@deletion.test')
     await acceptInvitation(gameId)
     const open = (await FirebaseGameManager.loadFirebaseGame(gameId))!
     let told = 0
@@ -93,9 +95,9 @@ describe('deleteGame', () => {
     expect(await node(`userGames/${bob}/${gameId}`)).toBeNull()
     expect(localStorage.getItem('currentGame')).toBeNull()
     expect(told).toBe(1)
-    await signIn('alice@test.dev')
+    await signIn('alice@deletion.test')
     expect(await node(`userGames/${alice}/${gameId}`)).toBeNull()
-    const carol = await signIn('carol@test.dev')
+    const carol = await signIn('carol@deletion.test')
     expect(await node(`invitations/${carol}/${gameId}`)).toBeNull()
     open.destroy()
   })
@@ -103,9 +105,9 @@ describe('deleteGame', () => {
   it('changes nothing when refused', async () => {
     const { gameId } = await completedGame()
     const alice = getCurrentUser()!.uid
-    await signIn('zed@test.dev')
+    await signIn('zed@deletion.test')
     expect(await FirebaseGameManager.deleteGame(gameId)).toBe(false)
-    await signIn('alice@test.dev')
+    await signIn('alice@deletion.test')
     expect(await node(`games/${gameId}/metadata/createdBy`)).toBe(alice)
     expect(await node(`userGames/${alice}/${gameId}`)).toBe(true)
   })
@@ -121,7 +123,7 @@ describe('deleteGame', () => {
 
 describe('findAbandonedGames', () => {
   it('finds only stale, unplayed or missing games, and deletes nothing', async () => {
-    const uid = await signIn('erin@test.dev')
+    const uid = await signIn('erin@deletion.test')
     const old = Date.now() - 40 * 24 * 60 * 60 * 1000
     const game = (createdAt: number, hands: string[], status = 'active') => ({
       metadata: { createdBy: uid, createdAt, status }, teams: ['A', 'B'],
