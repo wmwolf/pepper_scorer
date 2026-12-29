@@ -177,3 +177,28 @@ describe('host force-advance failsafe', () => {
     expect(afterForce!.currentGameId).toBe(nextGameId)
   })
 })
+
+describe('Start New Series (after a series is won)', () => {
+  it('creates one synced 0-0 series, keeps the table and host, and leaves the old record intact', async () => {
+    const { gm, gameId } = await completedGame()
+    await gm.convertToSeries()
+    gm.state.seriesScores = [2, 0]
+    const oldSeriesId = gm.getSeriesId()!
+
+    // Double-click, then a late repeat: all must land on the same new game.
+    expect(await Promise.all([gm.startNewSeriesAndNavigate(), gm.startNewSeriesAndNavigate()])).toEqual([true, true])
+    const newId = (await seriesNode(oldSeriesId))!.currentGameId
+    expect(await gm.startNewSeriesAndNavigate()).toBe(true)
+    const old = await seriesNode(oldSeriesId)
+    expect(old!.currentGameId).toBe(newId)
+    expect(old!.gameIds).toEqual([gameId])
+
+    const db = getFirebaseDatabase()!
+    const game = (await get(ref(db, `games/${newId}`))).val()
+    expect(game.gameState).toMatchObject({ isSeries: true, gameNumber: 1, seriesScores: [0, 0], hands: ['2'] })
+    expect(game.players).toHaveLength(4)
+    expect(game.metadata.currentHost).toBe(getCurrentUser()!.uid)
+    expect(game.metadata.seriesId).not.toBe(oldSeriesId)
+    expect(await seriesNode(game.metadata.seriesId)).toMatchObject({ currentGameId: newId, gameIds: [newId] })
+  })
+})

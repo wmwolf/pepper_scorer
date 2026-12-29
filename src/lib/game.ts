@@ -64,6 +64,8 @@ interface MultiplayerManager {
   getSeriesAdvancePending?(): { by: string; ts: number } | null;
   // Host force-advance failsafe for a stuck series (2026-07-21).
   forceAdvanceSeries?(): Promise<void>;
+  // Start a fresh synced series once this one is complete; owns navigation. False = it failed.
+  startNewSeriesAndNavigate?(): Promise<boolean>;
 }
 
 function asMultiplayer(gm: GameManager): MultiplayerManager | null {
@@ -1145,7 +1147,7 @@ async function handleSeriesAdvance(gameManager: GameManager, performAdvance: () 
     renderSeriesAdvanceCountdown(gameManager);
 }
 
-// The two forward actions, shared by BOTH sets of victory buttons (the full-screen overlay and the
+// The forward actions, shared by BOTH sets of victory buttons (the full-screen overlay and the
 // post-victory pane behind it) so they can't drift apart.
 // For a Firebase game, startNextGame() OWNS navigation to the new game node: the caller must NOT
 // also reload, or the reload beats the navigation and bounces the table back to the completed
@@ -1167,6 +1169,25 @@ async function advanceToSeries(gameManager: GameManager) {
         console.error('Error creating series:', error);
         if (asMultiplayer(gameManager) === null) window.location.reload();
     }
+}
+
+// At the end of a series, start another with the same players and teams, dealer rotated.
+async function startNewSeries(gameManager: GameManager) {
+    const mp = asMultiplayer(gameManager);
+    if (mp) {
+        const started = await mp.startNewSeriesAndNavigate?.();
+        if (!started) flashNotice('Could not start a new series. Check your connection and try again.');
+        return;
+    }
+
+    const next = new GameManager([...gameManager.state.players], [...gameManager.state.teams]);
+    const lastDealer = parseInt(gameManager.getCurrentHand()[0] || '1');
+    next.addHandPart(((lastDealer % 4) + 1).toString());
+    next.state.isSeries = true;
+    next.state.seriesScores = [0, 0];
+    next.state.gameNumber = 1;
+    localStorage.setItem('currentGame', next.toJSON());
+    window.location.reload();
 }
 
 // After a game-state advance, bring the decision area (prompt + controls) into view so a phone
@@ -1823,30 +1844,8 @@ function createConfettiEffect() {
         void handleSeriesAdvance(gameManager, () => advanceToNextGame(gameManager));
       });
 
-      const startNewSeries = () => {
-        // At the end of a series, create a new series with the same players and teams
-        const players = [...gameManager.state.players];
-        const teams = [...gameManager.state.teams];
-
-        // Rotate dealer to the next player
-        const lastDealerIndex = parseInt(gameManager.getCurrentHand()[0] || '1') - 1;
-        const nextDealerIndex = (lastDealerIndex + 1) % 4;
-
-        // Create a new game manager with the same players but new state
-        const newGameManager = new GameManager(players, teams);
-        // Start with the next dealer
-        newGameManager.addHandPart((nextDealerIndex + 1).toString());
-
-        // Convert to series immediately
-        newGameManager.state.isSeries = true;
-        newGameManager.state.seriesScores = [0, 0];
-        newGameManager.state.gameNumber = 1;
-
-        localStorage.setItem('currentGame', newGameManager.toJSON());
-        window.location.reload();
-      };
       document.getElementById('post-victory-start-new-series-btn')?.addEventListener('click', () => {
-        void handleSeriesAdvance(gameManager, startNewSeries);
+        void handleSeriesAdvance(gameManager, () => void startNewSeries(gameManager));
       });
 
       document.getElementById('post-victory-new-game-btn')?.addEventListener('click', () => {
@@ -2198,26 +2197,7 @@ function createConfettiEffect() {
     });
     
     document.getElementById('victory-start-new-series-btn')?.addEventListener('click', () => {
-      // At the end of a series, create a new series with the same players and teams
-      const players = [...gameManager.state.players];
-      const teams = [...gameManager.state.teams];
-      
-      // Rotate dealer to the next player
-      const lastDealerIndex = parseInt(gameManager.getCurrentHand()[0] || '1') - 1;
-      const nextDealerIndex = (lastDealerIndex + 1) % 4;
-      
-      // Create a new game manager with the same players but new state
-      const newGameManager = new GameManager(players, teams);
-      // Start with the next dealer
-      newGameManager.addHandPart((nextDealerIndex + 1).toString());
-      
-      // Convert to series immediately
-      newGameManager.state.isSeries = true;
-      newGameManager.state.seriesScores = [0, 0];
-      newGameManager.state.gameNumber = 1;
-      
-      localStorage.setItem('currentGame', newGameManager.toJSON());
-      window.location.reload();
+      void handleSeriesAdvance(gameManager, () => void startNewSeries(gameManager));
     });
     
     document.getElementById('victory-new-game-btn')?.addEventListener('click', () => {

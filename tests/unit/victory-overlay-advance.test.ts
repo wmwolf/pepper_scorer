@@ -109,6 +109,34 @@ describe('victory overlay series buttons', () => {
     expect(JSON.parse(localStorage.getItem('currentGame')!)).toMatchObject({ isSeries: true, gameNumber: 2 })
   })
 
+  it('Firebase "Start New Series" uses the synced path; local persists a fresh series', async () => {
+    const finished = () => {
+      const gm = completedGame(true)
+      gm.state.seriesScores = [2, 0]
+      return gm
+    }
+    const gm = finished()
+    asFirebase(gm)
+    const startNewSeriesAndNavigate = vi.fn(async () => true)
+    Object.assign(gm, { startNewSeriesAndNavigate })
+    start(gm)
+    await overlay()
+    click('victory-start-new-series-btn')
+    await settle()
+    expect(startNewSeriesAndNavigate).toHaveBeenCalledTimes(1)
+    expect(reload).not.toHaveBeenCalled()
+
+    document.getElementById('dynamic-victory-overlay')!.remove()
+    start(finished())
+    await overlay()
+    click('victory-start-new-series-btn')
+    await settle()
+    expect(reload).toHaveBeenCalledTimes(1)
+    expect(JSON.parse(localStorage.getItem('currentGame')!)).toMatchObject({
+      isSeries: true, gameNumber: 1, seriesScores: [0, 0], hands: ['2'],
+    })
+  })
+
   it('builds a single overlay when the UI updates repeatedly while awards load', async () => {
     const gm = completedGame(false)
     asFirebase(gm)
