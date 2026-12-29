@@ -26,6 +26,20 @@ const store = {
   set: (key: string, value: string): void => { try { localStorage.setItem(key, value); } catch { /* play on, unsaved */ } },
 };
 
+/** Run a score from what it was to what it is. The page already holds the final number. */
+function countUp(el: HTMLElement): void {
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  const from = Number(el.dataset.from);
+  const to = Number(el.textContent);
+  const start = performance.now();
+  const step = () => {
+    const t = Math.min(1, (performance.now() - start) / 600);
+    el.textContent = String(Math.round(from + (to - from) * t));
+    if (t < 1 && el.isConnected) requestAnimationFrame(step);
+  };
+  step();
+}
+
 export function startPractice(): void {
   const start = document.getElementById('practice-start');
   const root = document.getElementById('practice-game');
@@ -38,7 +52,7 @@ export function startPractice(): void {
   let pending: (() => void) | null = null;
   const screen: Screen = {
     holding: false, talk: { ...NOTHING }, hint: null, autoHints: store.get(HINTS_KEY) === 'on',
-    notice: null, awards: null, confirmingNew: false, settling: false, peeked: false, moved: null, report: null, review: null,
+    notice: null, awards: null, confirmingNew: false, settling: false, peeked: false, moved: null, just: null, report: null, review: null,
   };
 
   const draw = () => {
@@ -46,7 +60,8 @@ export function startPractice(): void {
     const focused = document.activeElement instanceof HTMLElement && root.contains(document.activeElement)
       ? document.activeElement.dataset : null;
     root.innerHTML = gameHtml(s, screen);
-    screen.moved = null; // so the next redraw doesn't replay the animation
+    Object.assign(screen, { moved: null, just: null }); // so the next redraw doesn't replay the animations
+    root.querySelectorAll<HTMLElement>('[data-from]').forEach(countUp);
     if (focused?.do) {
       const same = root.querySelector<HTMLElement>(`[data-do="${focused.do}"][data-arg="${focused.arg ?? ''}"]`)
         ?? root.querySelector<HTMLElement>('.pt-panel button, .pt-hand button');
@@ -67,7 +82,7 @@ export function startPractice(): void {
     if (screen.holding) {
       store.set(SAVE_KEY, save(s));
       draw();
-      wait(PACE.trick, () => { screen.holding = false; carryOn(); });
+      wait(PACE.trick, () => { screen.holding = false; screen.just = 'trick'; carryOn(); });
       return;
     }
     if (screen.settling) {
@@ -84,6 +99,7 @@ export function startPractice(): void {
     }
     store.set(SAVE_KEY, save(s));
     if (!d) {
+      screen.just = 'hand';
       if (s.game.isGameComplete()) void showAwards();
       draw();
       lookOver();
@@ -129,7 +145,7 @@ export function startPractice(): void {
 
   const begin = (session: Session) => {
     s = session;
-    Object.assign(screen, { holding: false, talk: { ...NOTHING }, hint: null, notice: null, awards: null, confirmingNew: false, settling: false, peeked: false, moved: null, report: null, review: null });
+    Object.assign(screen, { holding: false, talk: { ...NOTHING }, hint: null, notice: null, awards: null, confirmingNew: false, settling: false, peeked: false, moved: null, just: null, report: null, review: null });
     start.hidden = true;
     root.hidden = false;
     carryOn();

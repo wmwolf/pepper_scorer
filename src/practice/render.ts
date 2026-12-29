@@ -35,6 +35,8 @@ export interface Screen {
   review: Review | null;
   /** "This looks wrong" was tapped: copied, or the text to copy by hand if the browser wouldn't. */
   report: 'copied' | { text: string } | null;
+  /** What the last draw changed, for effects that play once: a trick picked up, or a hand finished. */
+  just: 'trick' | 'hand' | null;
   /** The seat that has just acted, so what it said can catch the eye. */
   moved: number | null;
 }
@@ -134,12 +136,31 @@ function seatHtml(s: Session, screen: Screen, seat: number, where: 'left' | 'top
     : partnerSitsOut ? '<div class="pt-backs" aria-hidden="true"></div>'
       : `<div class="pt-backs" role="img" aria-label="${plural(h.hands[seat - 1].length, 'card')}">${'<i></i>'.repeat(h.hands[seat - 1].length)}</div>`;
   const thinking = turn === seat && nextDecision(h)?.kind !== 'card';
-  const speech = said ? `<span class="${said.quiet ? 'quiet' : ''} ${screen.moved === seat ? 'fresh' : ''}">${esc(said.text)}</span>`
+  const speech = said ? `<span class="${said.quiet ? 'quiet' : ''} ${screen.moved === seat ? 'fresh' : ''} ${said.text === 'Sayonara!' ? 'loud' : ''}">${esc(said.text)}</span>`
     : thinking ? '<span class="pt-dots" aria-hidden="true"><i></i><i></i><i></i></span>'
     : partnerSitsOut ? '<span class="quiet">Sitting out</span>' : '';
   return `<div class="pt-seat ${where} ${turn === seat ? 'turn' : ''} ${partnerSitsOut ? 'out' : ''}">
     <div class="pt-who"><span class="pt-name">${nameOf(s, seat)}</span>${chips(s, seat)}</div>
     ${cards}<div class="pt-said">${speech}</div></div>`;
+}
+
+const contractWords = (s: Session): string => {
+  const h = s.hand;
+  return `<span><strong>${h.pepper ? 'Pepper 4' : sentence(BID_WORDS[h.level])}${h.trump === null ? '' : `, ${TRUMP_WORDS[h.trump]}`}</strong> (${nameOf(s, h.bidder)})</span>`;
+};
+
+/** Six little cards: the bidder's tricks fill in from the left, the defenders' from the right. */
+const pile = (bidder: number, defenders: number): string => `<span class="pt-pile" aria-hidden="true">${
+  Array.from({ length: 6 }, (_, i) => `<i class="${i < bidder ? 'b' : i >= 6 - defenders ? 'd' : ''}"></i>`).join('')}</span>`;
+
+/** The finished hand at a glance: the bid, and the card that won each trick. */
+function recapHtml(s: Session): string {
+  const h = s.hand;
+  if (h.bidder === 0) return '';
+  const taken = h.tricks.filter(t => t.winner !== h.bidder).length;
+  const tricks = h.play ? `<span>Bidder <strong>${h.tricks.length - taken}</strong>, defenders <strong>${taken}</strong></span>` : '';
+  return `<div class="pt-recap"><div class="pt-info">${contractWords(s)}${tricks}</div>${h.play ? `<div class="pt-won" role="group" aria-label="Who won each trick">${
+    h.tricks.map(t => `<div class="${t.winner === h.bidder ? 'b' : ''}">${cardHtml(t.cards.find(c => c.seat === t.winner)!.card, h.trump, 'small')}<span>${nameOf(s, t.winner)}</span></div>`).join('')}</div>` : ''}</div>`;
 }
 
 function tableHtml(s: Session, screen: Screen): string {
@@ -151,15 +172,17 @@ function tableHtml(s: Session, screen: Screen): string {
   const shown = h.trick.length > 0 ? h.trick : screen.holding && last ? last.cards : [];
   const winner = screen.holding && last ? last.winner : null;
   const trick = shown.map((p, i) => cardHtml(p.card, h.trump,
-    `at-${where(p.seat)} ${winner ? (p.seat === winner ? 'won' : 'lost') : ''} ${i === shown.length - 1 && !winner ? 'fresh' : ''}`)).join('');
+    `at-${where(p.seat)} ${winner ? (p.seat === winner ? 'won' : 'lost') : ''} ${i === shown.length - 1 && screen.moved === p.seat ? 'fresh' : ''}`)).join('');
+  // The last trick on its way to whoever won it.
+  const pickedUp = screen.just === 'trick' && last && shown.length === 0
+    ? `<div class="pt-pickup to-${where(last.winner)}" aria-hidden="true">${last.cards.map(p => cardHtml(p.card, h.trump, `at-${where(p.seat)} ${p.seat === last.winner ? '' : 'lost'}`)).join('')}</div>` : '';
 
-  const cap = (text: string) => text.replace(/^./, c => c.toUpperCase());
   const contract = h.bidder === 0 ? '<strong>Bidding</strong>'
     : stillBidding(h) ? `<span><strong>High bid ${BID_WORDS[h.level]}</strong> (${nameOf(s, h.bidder)})</span>`
-    : `<span><strong>${h.pepper ? 'Pepper 4' : cap(BID_WORDS[h.level])}${h.trump === null ? '' : `, ${TRUMP_WORDS[h.trump]}`}</strong> (${nameOf(s, h.bidder)})</span>`;
+    : contractWords(s);
   const playing = h.play && (d === null || d.kind === 'card');
   const taken = h.tricks.filter(t => t.winner !== h.bidder).length;
-  const tricks = playing ? `<span>Bidder <strong>${h.tricks.length - taken}</strong>, defenders <strong>${taken}</strong></span>`
+  const tricks = playing ? `<span>Bidder <strong>${h.tricks.length - taken}</strong>, defenders <strong>${taken}</strong>${pile(h.tricks.length - taken, taken)}</span>`
     : `<span>Hand ${handNumber(s)}${h.pepper ? ', pepper round' : ''}</span>`;
   const mine = saying(h)[s.me];
   return `<div class="pt-table" data-do="skip">
@@ -167,7 +190,7 @@ function tableHtml(s: Session, screen: Screen): string {
     ${seatHtml(s, screen, seatAfter(s.me, 1), 'left', turn)}
     ${seatHtml(s, screen, partnerOf(s.me), 'top', turn)}
     ${seatHtml(s, screen, seatAfter(s.me, 3), 'right', turn)}
-    <div class="pt-trick">${trick}</div>
+    <div class="pt-trick">${trick}${pickedUp}</div>
     <div class="pt-me ${turn === s.me ? 'turn' : ''}"><span class="pt-name">You</span>${chips(s, s.me)}${mine
       ? `<span class="pt-said"><span class="${mine.quiet ? 'quiet' : ''}">${esc(mine.text)}</span></span>` : ''}</div>
   </div>`;
@@ -306,18 +329,20 @@ function resultHtml(s: Session, screen: Screen): string {
       sub = o.defenders === 0 ? 'The defenders took no tricks, so they lose the value of the bid.' : `The defenders took ${plural(o.defenders, 'trick')}.`;
     }
   }
+  const moon = h.play && o.made && h.level >= 3 ? `${sentence(BID_WORDS[h.level])}!` : '';
   const caller = o.bidder > 0 && h.play && [1, 2, 3, 4].some(x => sayonara(h, x));
-  const shout = o.bidder > 0 && isBigFour(handCode(h)) ? 'A big four!' : caller ? 'Sayonara!' : '';
+  const shout = o.bidder > 0 && isBigFour(handCode(h)) ? 'A big four!' : caller ? 'Sayonara!' : moon;
+  const cheer = shout ? `<p class="pt-shout ${screen.just === 'hand' ? 'fresh' : ''}">${shout}</p>` : '';
   const reviewButton = s.log?.actions.length ? btn('Review this hand', 'review', '', 'plain') : '';
   const signed = (n: number) => (n > 0 ? `+${n}` : n < 0 ? `−${-n}` : '0');
   const points = o.bidder > 0 ? `<p class="pt-ask mt-1">Your team ${signed(o.us)}, their team ${signed(o.them)}</p>` : '';
-  if (!over) return `${shout ? `<p class="pt-ask text-2xl">${shout}</p>` : ''}<p class="pt-ask text-lg">${head}</p><p class="pt-sub">${sub}</p>${points}<div class="pt-acts">${btn('Next hand', 'next')}${reviewButton}</div>${reviewPrompt(s, screen.review)}`;
+  if (!over) return `${cheer}<p class="pt-ask text-lg">${head}</p><p class="pt-sub">${sub}</p>${points}<div class="pt-acts">${btn('Next hand', 'next')}${reviewButton}</div>${reviewPrompt(s, screen.review)}`;
 
   const won = s.game.getWinner() === teamOf(s.me);
   const [a, b] = s.game.getScores();
   const [us, them] = teamOf(s.me) === 0 ? [a, b] : [b, a];
   return `<p class="pt-ask text-2xl">${won ? `You win ${us} to ${them}!` : `They win ${them} to ${us}`}</p>
-    <p class="pt-sub">${shout ? `${shout} ` : ''}${head}. ${sub}</p>
+    ${cheer}<p class="pt-sub">${head}. ${sub}</p>
     <p class="pt-sub mt-1">${whoWasWho(s)}</p>
     <div class="pt-acts">${btn('Play again', 'again')}${reviewButton}${btn('Change the bots', 'setup', '', 'plain')}</div>
     ${reviewPrompt(s, screen.review)}
@@ -370,17 +395,19 @@ export function gameHtml(s: Session, screen: Screen): string {
   const [a, b] = s.game.getScores();
   const [us, them] = teamOf(s.me) === 0 ? [a, b] : [b, a];
   const teams = s.game.state.teams;
-  const over = !nextDecision(s.hand) && s.game.isGameComplete() && !screen.holding;
+  const over = !nextDecision(s.hand) && !screen.holding;
+  const o = over && screen.just === 'hand' ? outcome(s) : null;
+  const score = (now: number, gain: number) => `<b${o && gain ? ` data-from="${now - gain}"` : ''}>${now}</b>`;
   return `<div class="pt">
     <div class="pt-bar">
       <div class="pt-scores">
-        <div class="pt-score us"><span>${esc(teams[teamOf(s.me)])}</span><b>${us}</b></div>
-        <div class="pt-score"><span>${esc(teams[1 - teamOf(s.me)])}</span><b>${them}</b></div>
+        <div class="pt-score us"><span>${esc(teams[teamOf(s.me)])}</span>${score(us, o?.us ?? 0)}</div>
+        <div class="pt-score"><span>${esc(teams[1 - teamOf(s.me)])}</span>${score(them, o?.them ?? 0)}</div>
       </div>
       <button type="button" class="pt-menu" data-do="new">New game</button>
     </div>
     ${screen.review?.open && !screen.confirmingNew ? reviewHtml(s, screen.review) : `<div class="pt-play ${over ? 'over' : ''}">
-      ${over ? '' : tableHtml(s, screen)}
+      ${over ? recapHtml(s) : tableHtml(s, screen)}
       ${over ? '' : handHtml(s, screen)}
       <div class="pt-panel" aria-live="polite">${panelHtml(s, screen)}</div>
     </div>`}

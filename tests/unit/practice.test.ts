@@ -126,7 +126,7 @@ describe('practice game', () => {
       for (const holding of [false, s.hand.tricks.length > 0 && s.hand.trick.length === 0]) {
         const screen: Screen = {
           holding, talk: NOTHING, hint: null, autoHints: false, notice: null, awards: null, confirmingNew: false,
-          settling: false, peeked: false, moved: null, report: null, review: null,
+          settling: false, peeked: false, moved: null, just: null, report: null, review: null,
         };
         const html = gameHtml(s, screen);
         expect(html).not.toMatch(/undefined|NaN|null|\[object/);
@@ -138,7 +138,7 @@ describe('practice game', () => {
   it('keeps my cards face down until I need them, and shows who won the bid', () => {
     const screen: Screen = {
       holding: false, talk: NOTHING, hint: null, autoHints: false, notice: null, awards: null, confirmingNew: false,
-      settling: false, peeked: false, moved: null, report: null, review: null,
+      settling: false, peeked: false, moved: null, just: null, report: null, review: null,
     };
     let down = 0;
     playThrough(5, s => {
@@ -151,10 +151,36 @@ describe('practice game', () => {
         expect(gameHtml(s, { ...screen, peeked: true })).not.toContain('pc back');
       } else expect(html).not.toContain('pc back');
       if (myDecision(s) || h.trump !== null || h.bids.some(b => b.seat === s.me)) expect(cardsDown(s)).toBe(false);
-      if (!s.game.isGameComplete()) expect(html.includes('pt-chip')).toBe(h.bidder > 0 && nextDecision(h)?.kind !== 'bid');
+      // The bid is marked on the table once it's won; afterwards the recap says it, with who won each trick.
+      const d = nextDecision(h);
+      expect(html.includes('pt-chip')).toBe(d !== null && h.bidder > 0 && d.kind !== 'bid');
+      expect(html.includes('pt-recap')).toBe(d === null && h.bidder > 0);
+      if (!d && h.play) expect(html.match(/class="pc /g)).toHaveLength(6);
       if (nextDecision(h)?.kind === 'bid') expect(html).not.toContain('the bid with');
     });
     expect(down).toBeGreaterThan(5);
+  });
+
+  it('counts scores up from what they were, once, and picks up only a finished trick', () => {
+    const quiet: Screen = {
+      holding: false, talk: NOTHING, hint: null, autoHints: false, notice: null, awards: null, confirmingNew: false,
+      settling: false, peeked: false, moved: null, just: null, report: null, review: null,
+    };
+    let counted = 0;
+    playThrough(5, s => {
+      const d = nextDecision(s.hand);
+      expect(gameHtml(s, quiet)).not.toMatch(/data-from|pt-pickup/);
+      if (d) {
+        const picked = gameHtml(s, { ...quiet, just: 'trick' }).includes('pt-pickup');
+        expect(picked).toBe(s.hand.tricks.length > 0 && s.hand.trick.length === 0);
+        return;
+      }
+      const from = [...gameHtml(s, { ...quiet, just: 'hand' }).matchAll(/data-from="(-?\d+)">(-?\d+)</g)].map(m => Number(m[2]) - Number(m[1]));
+      const o = outcome(s);
+      expect(from).toEqual([o.us, o.them].filter(n => o.bidder > 0 && n !== 0));
+      counted += from.length;
+    });
+    expect(counted).toBeGreaterThan(5);
   });
 
   it('plays a full game with every skill and style, each at the seat it was chosen for', () => {
