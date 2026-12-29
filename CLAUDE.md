@@ -70,6 +70,9 @@ One person against three bots. Local only: never import Firebase or `game.ts` he
   redraws every hand, kept in `session.moods`). Changing the session's shape means bumping `VERSION`.
 - My cards stay face down (`cardsDown`) until my turn to bid, so the bidding gets watched. `settling` in `app.ts` is the pause
   between a bot's bid or trump call and my next question. `hand.bidder` is only the high bidder until bidding ends.
+- Card hints use the solver, except when the bidder leads with no sure winner (`leadWithoutWinner`): it undervalues luring trumps out.
+- Call-outs: big fours and set double moons come from the hand string (`src/lib/callouts.ts`, shared with the scorer);
+  "Sayonara!" in practice also needs a truly bulletproof stop (`isBulletproof` in `talk.ts`).
 - Not built yet: an after-hand review.
 
 ### Bot Simulator (`src/sim/`: award QA, and the rules and bots behind practice mode)

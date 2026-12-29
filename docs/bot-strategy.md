@@ -287,6 +287,17 @@ Together: bidder +0.037 in a suit and +0.030 in no trump, defenders +0.023 and +
 main bid and stay thresholds (4 bids, the 5 in no trump, staying on a 4, granting one) still gained nothing
 clear, so bidding advice does not hang on these details.
 
+**Leading with no sure winner** (bidder, trumps still out, tricks to spare; strong players finish the hand):
+
+| Trumps held | Lead | Effect on making the bid |
+| :-- | :-- | :-- |
+| 3 or more | trump, to lure out the higher one | about 5 to 10 points better than a side card in the commonest spots |
+| 1 or 2 | the likeliest side card, saving the trumps | about 7 points better from two trumps, 25 to 35 from one |
+
+The solver behind the hints sees every hand face up, so it doesn't value luring. Overriding it with this rule
+gains about 5 points in the spots where they differ from two trumps (12 if two or more trumps beat ours) and ties from
+three. With only one trick to spare and two trumps the solver is better, so it decides (`leadWithoutWinner` in `hints.ts`).
+
 Two ideas failed. Raising partner's 5 on general principle lost badly. A bonus for calling clubs when
 strong made no difference, because the hand's own value already picks the right moments.
 
@@ -379,12 +390,14 @@ the "all three awards shown" line of the report after changing any cutoff.
 
 Not worth adding: winning by 3 or less happens in 2% of games, and always calling the same trump in 3%.
 
+Honeypot now needs one Big Four rather than two: two in a game is a 2% event, one is about 31%, and a Big Four is
+worth celebrating whenever it happens.
+
 ### Rare at every table
 
 | Award | Cautious | Mixed | Steady | Cutoff now | Note |
 | :-- | --: | --: | --: | :-- | :-- |
 | Brick Wall | 2% | 3% | 3% | all 6 tricks | Rare as intended; 5 tricks: 20% |
-| Honeypot | 1% | 2% | 3% | 2 Big Fours | 1 would be 37%, so 2 seems right for a showcase award |
 | Remember the Time | 1% | 3% | 6% | 30-point comeback | 25: 7%, 20: 13% |
 | Great Minds | 4% | 6% | 10% | 3 calls each | 2: 35% |
 | No Trump? No Problem! | 3% | 4% | 6% | 3 no-trump bids, 60% | 2: 10% |

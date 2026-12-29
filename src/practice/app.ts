@@ -3,9 +3,9 @@
 import { rngFromHands } from '../lib/awardRng';
 import { nextDecision, type Action } from '../sim/hand';
 import { SUIT_OF } from '../sim/cards';
-import { NOTHING, type Talk } from '../sim/talk';
+import { NOTHING, announce, type Talk } from '../sim/talk';
 import { hint } from './hints';
-import { gameHtml, type Screen } from './render';
+import { gameHtml, sayonara, type Screen } from './render';
 import {
   SAVE_KEY, botMove, dealNext, myDecision, myView, newSession, onlyMove, restore, save, submit, type Session,
 } from './session';
@@ -182,7 +182,7 @@ export function startPractice(): void {
     if (kind === 'bid' && what === 'bid') mine({ kind, level: arg === '' ? null : Number(arg) });
     else if (kind === 'trump' && what === 'trump') mine({ kind, trump: Number(arg) });
     else if ((kind === 'pass' || kind === 'discard') && what === 'confirm' && screen.picked !== null) mine({ kind, card: screen.picked });
-    else if (kind === 'talk' && what === 'talk') mine({ kind, talk: screen.talk });
+    else if (kind === 'talk' && what === 'talk') mine({ kind, talk: sayonara(s.hand, s.me) ? announce(myView(s).hand, s.hand.trump!) : screen.talk });
     else if (kind === 'defend' && what === 'ask') mine({ kind, choice: 'ask', tricks: Number(arg) });
     else if (kind === 'defend' && what === 'defend') mine({ kind, choice: arg === 'fold' ? 'fold' : 'play' });
     else if (kind === 'grant' && what === 'grant') mine({ kind, yes: arg === 'yes' });

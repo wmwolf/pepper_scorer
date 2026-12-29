@@ -11,7 +11,7 @@ import { handTricks, hasBower } from '../sim/evaluate';
 import { partnerOf, teamOf, type Action, type Decision, type SeatView } from '../sim/hand';
 import { expertPlayer } from '../sim/solver';
 import { BID_POINTS, STEADY, TUNED, bestTrump, facingDefeat, sideLosers } from '../sim/strategy';
-import { announce, say } from '../sim/talk';
+import { announce, isBulletproof, say } from '../sim/talk';
 import {
   BID_WORDS, NUMBER_WORDS, SUIT_WORD, SUIT_WORDS, TRICKS_NEEDED, TRUMP_WORDS, aBid, cardWords, list, plural, sentence,
 } from './words';
@@ -30,10 +30,35 @@ export function hint(d: Decision, view: SeatView, scores: readonly [number, numb
   return { action, text: reason(action, d, view, scores) };
 }
 
+/**
+ * Leading for the bidder with no sure winner while trumps are out. The solver sees every hand face up, so
+ * it undervalues luring a trump out and spends short trumps too freely. By trumps held: with three or more,
+ * lead the best to draw the one above it; with one or two, keep them. Null: leave it to the solver, as
+ * when there aren't enough tricks to spare.
+ */
+export function leadWithoutWinner(view: SeatView): 'trump' | 'side' | null {
+  const trump = view.trump!;
+  if (view.seat !== view.bidder || view.trick.length > 0 || trump === NO_TRUMP) return null;
+  const pv = playViewOf(view);
+  const suit = (c: Card) => SUIT_OF[trump][c];
+  const isTop = (card: Card) => pv.seen.every((seen, c) => seen === 1 || suit(c) !== suit(card) || POWER[trump][c] < POWER[trump][card]);
+  const trumps = pv.hand.filter(c => suit(c) === trump);
+  if (trumps.length === 0 || trumps.length === pv.hand.length || pv.hand.some(isTop)) return null;
+  if (pv.voids[1][trump] && pv.voids[2][trump]) return null;
+  const spare = 6 - TRICKS_NEEDED[view.level] - pv.tricksWon[1] - pv.tricksWon[2];
+  if (trumps.length >= 3) return spare >= 1 ? 'trump' : null;
+  return spare >= 2 ? 'side' : null;
+}
+
 /** The solver's pick. Equal choices go to the rule-of-thumb play, then to the lower card. */
 function bestCard(view: SeatView, rng: Rng): Card {
   const pv = playViewOf(view);
   const usual = heuristicPlayer(pv);
+  const lead = leadWithoutWinner(view);
+  if (lead === 'trump') {
+    return pv.hand.filter(c => SUIT_OF[pv.trump][c] === pv.trump).reduce((a, b) => (POWER[pv.trump][b] > POWER[pv.trump][a] ? b : a));
+  }
+  if (lead === 'side') return usual; // this short of trumps, the rule of thumb leads the likeliest side card
   const rest = pv.hand.filter(c => c !== usual).sort((a, b) => trickValue(a, -1, pv.trump) - trickValue(b, -1, pv.trump)
     || POWER[pv.trump][a] - POWER[pv.trump][b]);
   return expertPlayer(WORLDS, rng)({ ...pv, hand: [usual, ...rest] });
@@ -126,7 +151,9 @@ function reason(action: Action, d: Decision, view: SeatView, scores: readonly [n
           : 'It\'s a low card from a short suit, so you\'ll miss it least.';
       return `Give up the ${cardWords(action.card, trump)}. ${why}`;
     }
-    case 'talk': return talkReason(hand, trump, say(action.talk, trump));
+    case 'talk':
+      if (level === 4 && isBulletproof(hand, trump)) return 'Say "Sayonara!" They can\'t win every trick against this hand, so the double moon will fail.';
+      return talkReason(hand, trump, say(action.talk, trump));
     case 'defend': {
       const foldLoses = wins(them + BID_POINTS[level], us);
       const sure = view.talk.reduce((n, t) => n + t.talk.on, 0);
@@ -219,6 +246,17 @@ function cardReason(card: Card, legal: Card[], view: SeatView): string {
     if (rivals.every(p => pv.voids[p][suit] && (isTrump || trump === NO_TRUMP || pv.voids[p][trump]))) {
       return `${play} ${pv.me === 0 ? 'Both defenders have' : 'The bidder has'} run out of ${SUIT_WORDS[suit]}${
         isTrump || trump === NO_TRUMP ? '' : ' and trumps'}, so they can't beat it.`;
+    }
+    const lead = leadWithoutWinner(view);
+    const trumps = pv.hand.filter(c => SUIT_OF[trump][c] === trump).length;
+    if (lead === 'trump') {
+      const above = [...pv.seen].flatMap((seen, c) => (seen === 0 && SUIT_OF[trump][c] === trump && POWER[trump][c] > POWER[trump][card] ? [c] : []));
+      const one = above.length === 1;
+      return `${play} ${one ? `Only the ${cardWords(above[0], trump)} can beat it` : 'Higher trumps are still out'}. Try to lure ${
+        one ? 'it' : 'them'} out now, while you still have ${plural(trumps - 1, 'trump')} left to get the lead back with.`;
+    }
+    if (lead === 'side') {
+      return `${play} You have no sure winner, and this is your best chance outside trump. Save your ${trumps > 1 ? 'trumps' : 'last trump'} to get the lead back.`;
     }
     if (isTrump && pv.me === 0 && trumpsOut) {
       const higher = pv.hand.filter(c => SUIT_OF[trump][c] === trump && POWER[trump][c] > POWER[trump][card]).sort((a, b) => POWER[trump][b] - POWER[trump][a]);
