@@ -758,7 +758,7 @@ export const seriesAwards: AwardDefinition[] = [
     id: 'pepper_perfect',
     name: 'Pepper Perfect',
     description: 'Unbeatable during the pepper round',
-    technicalDefinition: 'Player who never went set on their pepper round bids AND made the opposing team go set on at least one of their pepper round bids across the series.',
+    technicalDefinition: 'Player who never went set on their own pepper round bids AND whose team set the opponents on at least two of the opponents\' pepper round bids across the series.',
     type: 'player',
     scope: 'series',
     important: true,
@@ -1518,11 +1518,11 @@ export function evaluateAward(award: AwardDefinition, data: AwardTrackingData): 
 
       
       case 'pepper_perfect': {
-        // Perfect pepper round record
+        // Perfect pepper round record, with at least 2 sets (one alone happened in ~84% of series)
         const qualifyingPlayers = playerStats.filter(player => 
           player.pepperRoundBids.attempts > 0 && 
           player.pepperRoundBids.attempts === player.pepperRoundBids.successes &&
-          player.pepperRoundBids.opponents_set > 0
+          player.pepperRoundBids.opponents_set >= 2
         );
         
         if (qualifyingPlayers.length === 0) return null;

@@ -203,10 +203,24 @@ These use the award rules as of the 2026-12-29 audit (PR 23).
 | :-- | --: | --: | --: | :-- | :-- |
 | Series MVP | 97% | 97% | 98% | net above 0, untied | Fine if you want an MVP every series; 50 points: 46% |
 | Trump Master | 99% | 96% | 94% | 3 suited bids, 70% made | The 70% bar barely bites; 6 bids: 45%, 7 bids: 29% |
-| Pepper Perfect | 84% | 84% | 81% | 1 pepper set | 2: 59%, 3: 22% |
 | Bid Royalty | 77% | 82% | 79% | 3 bids, untied | 3 is always met; 8 bids: 42% before ties |
 | Streak Masters | 79% | 80% | 83% | 4 hands, untied | 6: 48%, 8: 13%, before ties |
 | Suit Specialist | 70% | 70% | 69% | 5 bids, 70% made | 90% made: 37% |
+
+Pepper Perfect was on this list at 84% of series; it now needs 2 pepper sets (59%).
+
+### Are there three awards to show?
+
+A result should almost always show one team, one player and one dubious award. Series mostly do; single games
+don't, because the dubious slot is often empty. Check the "all three awards shown" line of the report before
+tightening anything: Trump Master and Bid Royalty are easy, but they are what keeps the player slot filled.
+
+| All three shown | Cautious | Mixed | Steady |
+| :-- | --: | --: | --: |
+| Games, before the 2026-12-29 audit | 70% | 80% | 86% |
+| Games, now | 48% | 65% | 78% |
+| Games, if Trump Master needed 6 bids and Bid Royalty 8 | 38% | 55% | 68% |
+| Series, now | 57% | 85% | 96% |
 
 ### Rare at every table
 

@@ -75,6 +75,15 @@ describe('Suit Specialist', () => {
   })
 })
 
+describe('Pepper Perfect', () => {
+  it('needs two sets of the opponents and no failures', () => {
+    // Ann makes hers; the sets are of They's pepper bids, with Ann's side defending.
+    expect(award('pepper_perfect', ['41PHP1', '12PHP5', '22PHP1'])).toBeNull()
+    expect(award('pepper_perfect', ['41PHP1', '12PHP5', '22PHP5'])?.winner).toBe('Ann')
+    expect(award('pepper_perfect', ['41PHP5', '12PHP5', '22PHP5'])).toBeNull()
+  })
+})
+
 describe('Trump Master', () => {
   it('must actually succeed most of the time', () => {
     expect(award('trump_master', ['114HP1', ...times(2, '114HP5')])).toBeNull()

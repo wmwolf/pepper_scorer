@@ -206,7 +206,7 @@ export const METRICS: Record<string, Metric> = {
       .map(([s, r]) => (s !== 'N' && r.attempts >= 5 ? (100 * r.successes) / r.attempts : NONE)))),
   },
   pepper_perfect: {
-    label: 'pepper sets by a player who never failed one', current: 1, candidates: [1, 2, 3, 4],
+    label: 'pepper sets by a player who never failed one', current: 2, candidates: [1, 2, 3, 4],
     value: d => maxOf(players(d).map(({ pepperRoundBids: b }) =>
       (b.attempts > 0 && b.attempts === b.successes ? b.opponents_set : NONE))),
   },
@@ -269,6 +269,8 @@ export interface AwardReport {
   style: TableStyle;
   /** Fraction of samples with nothing to show in each bucket. */
   empty: Record<'team' | 'player' | 'dubious', number>;
+  /** Fraction of samples that show all three awards. */
+  allThree: number;
   rows: AwardRow[];
 }
 
@@ -321,6 +323,7 @@ export function runAwardReport(opts: {
     curves[a.id] = (METRICS[a.id]?.candidates ?? []).map(() => 0);
   }
   const empty = { team: 0, player: 0, dubious: 0 };
+  let allThree = 0;
   const codes: string[][] = [];
 
   for (let i = 0; i < opts.samples; i++) {
@@ -335,7 +338,9 @@ export function runAwardReport(opts: {
       m.candidates.forEach((c, k) => { if (v >= c) curves[a.id][k]++; });
     }
     for (const b of missing) empty[b]++;
-    for (const a of select(s.data, rngFromHands(s.data.hands))) shown[a.id]++;
+    const picks = select(s.data, rngFromHands(s.data.hands));
+    if (picks.length === 3) allThree++;
+    for (const a of picks) shown[a.id]++;
   }
 
   const n = opts.samples;
@@ -344,6 +349,7 @@ export function runAwardReport(opts: {
     samples: n,
     style: describeStyle(codes),
     empty: { team: empty.team / n, player: empty.player / n, dubious: empty.dubious / n },
+    allThree: allThree / n,
     rows: awards.map(award => ({
       award,
       bucket: bucketOf(award),
