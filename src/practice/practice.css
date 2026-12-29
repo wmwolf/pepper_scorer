@@ -137,8 +137,9 @@
 .pt-panel { background: #fff; border-radius: .5rem; padding: .5rem .75rem; box-shadow: var(--card-shadow); min-height: 7.2rem; }
 .pt-shout { margin-bottom: .3rem; font-size: 1.5rem; line-height: 1.2; font-weight: 800; text-align: center; color: #fbbf24; }
 .pt-shout.fresh { animation: pt-loud .7s ease-out; }
-.pt-ask { font-weight: 600; color: #111827; text-align: center; }
-.pt-sub { color: #4b5563; font-size: .9rem; text-align: center; }
+/* Words on the left, buttons in the middle. */
+.pt-ask { font-weight: 600; color: #111827; }
+.pt-sub { color: #4b5563; font-size: .9rem; }
 .pt-acts { display: flex; flex-wrap: wrap; justify-content: center; gap: .4rem; margin-top: .5rem; }
 .pt-btn { min-height: 2.75rem; min-width: 3.25rem; padding: .4rem .9rem; border-radius: .5rem; background: #2563eb; color: #fff; font-weight: 600; }
 .pt-btn:hover { background: #1d4ed8; }
@@ -240,6 +241,7 @@ html.dark .pt-talk button.some b { color: #93c5fd; }
   .pt-score b { font-size: 1.875rem; }
   .pt-now { font-size: 1rem; }
   .pt-dealt { display: inline; }
+  .pt-panel { padding: .75rem 1.5rem; }
   .pt-history { padding: 1.5rem; }
   .pt-stops { display: flex; justify-content: center; align-items: center; gap: 1rem; margin-top: .5rem; }
   .pt-stops > * { margin: 0; }
