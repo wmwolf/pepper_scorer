@@ -5,6 +5,7 @@ import { seededRng } from '@/lib/awardRng';
 import { act, nextDecision, partnerOf, type HandState } from '@/sim/hand';
 import { hint } from '@/practice/hints';
 import { gameHtml, type Screen } from '@/practice/render';
+import { SKILLS, STYLES, describePlayer, readChoices, type Choices, type SkillName, type StyleName } from '@/practice/table';
 import { NOTHING } from '@/sim/talk';
 import {
   botMove, dealNext, handNumber, myDecision, myView, newSession, outcome, partnerAdvice, partnerCards,
@@ -12,9 +13,9 @@ import {
 } from '@/practice/session';
 
 /** Play to the end, taking every hint, calling `look` before each move. */
-function playThrough(seed: number, look: (s: Session) => Session | void = () => {}): { s: Session; hints: string[] } {
+function playThrough(seed: number, look: (s: Session) => Session | void = () => {}, choices?: Choices): { s: Session; hints: string[] } {
   const rng = seededRng(seed);
-  let s = newSession(rng);
+  let s = newSession(rng, choices);
   const hints: string[] = [];
   for (let i = 0; i < 20000; i++) {
     s = look(s) ?? s;
@@ -60,7 +61,8 @@ describe('practice game', () => {
   it('ignores a save it cannot read', () => {
     const good = JSON.parse(save(newSession(seededRng(1))));
     for (const bad of [null, '', '{', '[]', '{}', JSON.stringify({ ...good, version: 99 }), JSON.stringify({ ...good, me: 7 }),
-      JSON.stringify({ ...good, hand: null })]) expect(restore(bad), String(bad)).toBeNull();
+      JSON.stringify({ ...good, hand: null }), JSON.stringify({ ...good, bots: [null, null, null, null] }),
+      JSON.stringify({ ...good, moods: ['x', 'x', 'x', 'x'] })]) expect(restore(bad), String(bad)).toBeNull();
   });
 
   it('shows partner\'s cards only while you sit out, and never asks you to act then', () => {
@@ -130,4 +132,30 @@ describe('practice game', () => {
       }
     });
   }, 30000);
+
+  it('plays a full game with every skill and style, each at the seat it was chosen for', () => {
+    const skills = Object.keys(SKILLS) as SkillName[];
+    const styles = Object.keys(STYLES) as StyleName[];
+    styles.forEach((style, i) => {
+      const skill = skills[i % 3]!;
+      const choices: Choices = [{ skill, style }, { skill: 'regular', style: 'cautious' }, { skill: 'beginner', style: 'surprise' }];
+      const moods = new Set<string>();
+      const { s } = playThrough(20 + i, now => { moods.add(now.moods[partnerOf(now.me) - 1]!); }, choices);
+      expect(s.bots[partnerOf(s.me) - 1]).toEqual({ skill, style });
+      expect(s.bots[s.me % 4]).toEqual({ skill: 'regular', style: 'cautious' });
+      expect(s.bots[(s.me + 2) % 4]!.skill).toBe('beginner');
+      if (style === 'wildcard') expect(moods.size).toBeGreaterThan(1);
+      else expect([...moods]).toEqual([style]);
+      expect(moods).not.toContain('wildcard');
+    });
+  }, 60000);
+
+  it('remembers bot choices, and survives nonsense', () => {
+    const mine: Choices = [{ skill: 'expert', style: 'wildcard' }, { skill: 'surprise', style: 'surprise' }, { skill: 'beginner', style: 'stubborn' }];
+    expect(readChoices(JSON.stringify(mine))).toEqual(mine);
+    for (const bad of [null, '', '[]', '[1,2,3]', '[null,null,null]', JSON.stringify([...mine.slice(1), { skill: 'toString', style: 'balanced' }])]) {
+      expect(readChoices(bad)).toEqual(Array(3).fill({ skill: 'regular', style: 'balanced' }));
+    }
+    expect(describePlayer({ skill: 'expert', style: 'aggressive' })).toBe('an aggressive expert');
+  });
 });

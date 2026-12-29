@@ -9,9 +9,11 @@ import { gameHtml, type Screen } from './render';
 import {
   SAVE_KEY, botMove, dealNext, myDecision, myView, newSession, onlyMove, restore, save, submit, type Session,
 } from './session';
+import { readChoices } from './table';
 import { SUIT_WORDS } from './words';
 
 const HINTS_KEY = 'practiceHints';
+const BOTS_KEY = 'practiceBots';
 /** Milliseconds: long enough to follow, short enough not to drag. Tapping the table skips a wait. */
 const PACE = { card: 650, talk: 1300, other: 850, trick: 1500 };
 
@@ -26,6 +28,7 @@ export function startPractice(): void {
   const root = document.getElementById('practice-game');
   const startHints = document.getElementById('practice-start-hints') as HTMLInputElement | null;
   if (!start || !root) return;
+  const selects = Array.from(start.querySelectorAll<HTMLSelectElement>('select[data-bot]'));
 
   let s: Session;
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -137,9 +140,10 @@ export function startPractice(): void {
       case 'skip': pending?.(); return;
       case 'card': if (!screen.holding && !screen.confirmingNew) tapCard(Number(arg)); return;
       case 'next': dealNext(s); carryOn(); return;
-      case 'again': begin(newSession()); return;
+      case 'again': begin(newSession(Math.random, readChoices(store.get(BOTS_KEY)))); return;
+      case 'setup': setUp(); return;
       case 'new':
-        if (s.game.isGameComplete()) { begin(newSession()); return; }
+        if (s.game.isGameComplete()) { setUp(); return; }
         clearTimeout(timer);
         pending = null;
         screen.confirmingNew = true;
@@ -185,15 +189,29 @@ export function startPractice(): void {
     draw();
   });
 
+  /** The setup screen. The game in progress stays saved until the new one is dealt. */
+  const setUp = () => {
+    clearTimeout(timer);
+    pending = null;
+    const choices = readChoices(store.get(BOTS_KEY));
+    for (const el of selects) el.value = choices[Number(el.dataset.bot)][el.dataset.trait as 'skill' | 'style'];
+    if (startHints) startHints.checked = screen.autoHints;
+    root.hidden = true;
+    start.hidden = false;
+  };
+
+  document.getElementById('practice-surprise')?.addEventListener('click', () => {
+    for (const el of selects) el.value = 'surprise';
+  });
   document.getElementById('practice-start-btn')?.addEventListener('click', () => {
+    const choices = readChoices(null);
+    for (const el of selects) Object.assign(choices[Number(el.dataset.bot)], { [el.dataset.trait!]: el.value });
+    store.set(BOTS_KEY, JSON.stringify(choices));
     if (startHints) setAutoHints(startHints.checked);
-    begin(newSession());
+    begin(newSession(Math.random, choices));
   });
 
   const saved = restore(store.get(SAVE_KEY));
   if (saved) begin(saved);
-  else {
-    if (startHints) startHints.checked = screen.autoHints;
-    start.hidden = false;
-  }
+  else setUp();
 }

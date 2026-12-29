@@ -66,7 +66,9 @@ One person against three bots. Local only: never import Firebase or `game.ts` he
 - Anything shown must come from `viewFor`/`myView`. The one exception is `partnerCards`, which stays null until
   the person is sitting out and the tricks have started (clubs are settled as "play" BEFORE the exchange).
 - A hint's reason must be true of the position; `tests/unit/practice.test.ts` plays whole games on hints alone.
-- Not built yet: choosing bot skill and demeanor (all are `steady`), and an after-hand review.
+- `table.ts` is who the bots are: skill (judgement, memory, card play) and style (a `PERSONALITIES` entry; a wildcard
+  redraws every hand, kept in `session.moods`). Changing the session's shape means bumping `VERSION`.
+- Not built yet: an after-hand review.
 
 ### Bot Simulator (`src/sim/`: award QA, and the rules and bots behind practice mode)
 Deals real cards and plays full games/series through the production `GameManager`, to see how often each

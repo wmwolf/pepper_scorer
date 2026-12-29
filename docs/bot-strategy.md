@@ -212,6 +212,20 @@ Bill called the first version "a tad aggressive". **The mix is an educated guess
 | steady | 22.2 | 21 / 49 / 18 / 8 / 3 % | 28% | 31% |
 | bold | 27.8 | 5 / 37 / 32 / 16 / 9 % | 23% | 46% |
 
+## Practice-mode bots
+
+Each has a skill and a style (`src/practice/table.ts`). Skill sets how badly they misjudge a hand and how they play
+their cards; measured with balanced styles, both partners at the same level:
+
+| Skill | Misjudges a hand by (sd, tricks) | Card play | Against the level below |
+| :-- | --: | :-- | --: |
+| Beginner | 0.55 | rules of thumb, no memory of cards played, one card in ten at random, ignores the score | |
+| Regular | 0.4 | rules of thumb | wins 76% ± 1 |
+| Expert | 0.1 | solver over 40 sampled deals | wins 68% ± 2 |
+
+Style matters less. Regular teams of each style against a balanced one win: stubborn 50%, moon chaser 45%,
+wildcard 45%, cautious 43%, aggressive 37% (all ± 1).
+
 ## What it says about the awards
 
 How often someone *earns* each award, at three tables (10,000 games or 4,000 series each).

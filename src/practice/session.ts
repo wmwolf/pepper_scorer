@@ -5,16 +5,17 @@
 
 import { GameManager, calculateScore, isHandComplete, isPepperRound } from '../lib/gameState';
 import { deal, type Card, type Rng } from '../sim/cards';
-import { decide, type Bot, type Plans } from '../sim/bots';
+import { decide, type Plans } from '../sim/bots';
 import { enterHand } from '../sim/engine';
 import {
   act, handCode, nextDecision, partnerOf, startHand, teamOf, viewFor,
   type Action, type Decision, type HandState, type SeatView,
 } from '../sim/hand';
-import { PERSONALITIES } from '../sim/personalities';
-import { TUNED } from '../sim/strategy';
+import {
+  DEFAULT_CHOICES, STYLES, drawPlayer, isPlayer, makeBot, moodFor, type Choices, type Player, type StyleName,
+} from './table';
 
-const VERSION = 1;
+const VERSION = 2;
 /** Kept apart from the scorer's `currentGame`, so practising never disturbs a real game. */
 export const SAVE_KEY = 'practiceGame';
 
@@ -26,19 +27,29 @@ export interface Session {
   me: number;
   game: GameManager;
   hand: HandState;
+  /** Who the bots are, by seat - 1; null for me. */
+  bots: Array<Player | null>;
+  /** The style each seat is playing this hand (a wildcard's changes). */
+  moods: StyleName[];
   /** Trump each bot had in mind when it bid. */
   plans: Plans;
 }
 
-export function newSession(rng: Rng = Math.random): Session {
+/** `choices`: my partner, then the opponents on my left and right. */
+export function newSession(rng: Rng = Math.random, choices: Choices = DEFAULT_CHOICES): Session {
   const names = [...BOT_NAMES];
   const me = 1 + Math.floor(rng() * 4);
   const players = [1, 2, 3, 4].map(seat => (
     seat === me ? 'You' : names.splice(Math.floor(rng() * names.length), 1)[0]));
   const team = (a: number, b: number) => (b === me ? `You & ${players[a - 1]}` : `${players[a - 1]} & ${players[b - 1]}`);
   const game = new GameManager(players, [team(1, 3), team(2, 4)]);
-  return { version: VERSION, me, game, hand: dealHand(game, me, rng), plans: {} };
+  const [partner, left, right] = choices.map(c => drawPlayer(c, rng));
+  const bots = [1, 2, 3, 4].map(seat => [null, left, partner, right][(seat - me + 4) % 4]);
+  return { version: VERSION, me, game, bots, moods: moodsFor(bots, rng), hand: dealHand(game, me, rng), plans: {} };
 }
+
+const moodsFor = (bots: Session['bots'], rng: Rng): StyleName[] =>
+  bots.map(b => (b ? moodFor(b, rng) : 'balanced'));
 
 const handsPlayed = (game: GameManager): number => game.state.hands.filter(isHandComplete).length;
 
@@ -50,14 +61,14 @@ export function dealNext(s: Session, rng: Rng = Math.random): void {
   if (nextDecision(s.hand)) throw new Error('This hand is not finished');
   if (s.game.isGameComplete()) throw new Error('The game is over');
   s.hand = dealHand(s.game, s.me, rng);
+  s.moods = moodsFor(s.bots, rng);
   s.plans = {};
 }
 
 /** 1-based number of the hand on the table, whether or not it has been scored. */
 export const handNumber = (s: Session): number => handsPlayed(s.game) + (nextDecision(s.hand) ? 1 : 0);
 
-/** Every bot is an even-tempered player for now. */
-const BOT: Bot = { strategy: TUNED, personality: PERSONALITIES.steady };
+const botAt = (s: Session, seat: number, rng: Rng) => makeBot(s.bots[seat - 1]!, s.moods[seat - 1], rng);
 
 /** Apply anyone's action; a finished hand goes straight onto the score. */
 export function submit(s: Session, action: Action): void {
@@ -69,7 +80,7 @@ export function submit(s: Session, action: Action): void {
 export function botMove(s: Session, rng: Rng = Math.random): void {
   const d = nextDecision(s.hand);
   if (!d || d.seat === s.me) throw new Error('It is not a bot\'s turn');
-  submit(s, decide(d, viewFor(s.hand, d.seat), BOT, s.game.getScores(), rng, s.plans));
+  submit(s, decide(d, viewFor(s.hand, d.seat), botAt(s, d.seat, rng), s.game.getScores(), rng, s.plans));
 }
 
 export const myDecision = (s: Session): Decision | null => {
@@ -92,7 +103,7 @@ export function partnerAdvice(s: Session): Action | null {
   const d = myDecision(s);
   if (!d || (d.kind !== 'defend' && d.kind !== 'refused')) return null;
   const seat = partnerOf(s.me);
-  return decide(d, viewFor(s.hand, seat), BOT, s.game.getScores(), () => 0.5, {});
+  return decide(d, viewFor(s.hand, seat), botAt(s, seat, () => 0.5), s.game.getScores(), () => 0.5, {});
 }
 
 /**
@@ -141,6 +152,8 @@ export function restore(json: string | null): Session | null {
     if (raw?.version !== VERSION || ![1, 2, 3, 4].includes(raw.me)) return null;
     const s: Session = { ...raw, game: GameManager.fromJSON(JSON.stringify(raw.game)) };
     nextDecision(s.hand);
+    if (!s.bots.every((b, i) => (i === s.me - 1 ? b === null : isPlayer(b))) || s.bots.length !== 4) return null;
+    if (s.moods.length !== 4 || !s.moods.every(m => Object.hasOwn(STYLES, m) && m !== 'wildcard')) return null;
     if (s.hand.hands.length !== 4 || s.game.state.players.length !== 4) return null;
     return s;
   } catch {

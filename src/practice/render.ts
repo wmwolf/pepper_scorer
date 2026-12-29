@@ -7,9 +7,10 @@ import { NO_TRUMP, SUIT_OF, POWER, type Card } from '../sim/cards';
 import { nextDecision, partnerOf, seatAfter, teamOf, type Decision, type HandState } from '../sim/hand';
 import { say, type Talk } from '../sim/talk';
 import type { Hint } from './hints';
+import { describePlayer } from './table';
 import { handNumber, myDecision, myView, onlyMove, outcome, partnerAdvice, partnerCards, sittingOut, type Session } from './session';
 import {
-  BID_WORDS, NUMBER_WORDS, RANK_SHORT, SUIT_SIGNS, SUIT_WORDS, TRUMP_WORDS, aBid, bower, cardWords, isRed, plural, printedSuit,
+  BID_WORDS, NUMBER_WORDS, RANK_SHORT, SUIT_SIGNS, SUIT_WORDS, TRUMP_WORDS, aBid, bower, cardWords, isRed, list, plural, printedSuit,
 } from './words';
 
 export type Award = Parameters<typeof generateAwardCardHTML>[0];
@@ -244,15 +245,20 @@ function resultHtml(s: Session, screen: Screen): string {
   const [us, them] = teamOf(s.me) === 0 ? [a, b] : [b, a];
   return `<p class="pt-ask text-2xl">${won ? `You win ${us} to ${them}!` : `They win ${them} to ${us}`}</p>
     <p class="pt-sub">${head}. ${sub}</p>
-    <div class="pt-acts">${btn('Play again', 'again')}</div>
+    <p class="pt-sub mt-1">${whoWasWho(s)}</p>
+    <div class="pt-acts">${btn('Play again', 'again')}${btn('Change the bots', 'setup', '', 'plain')}</div>
     ${screen.awards?.length ? `<div class="pt-awards">${screen.awards.map(generateAwardCardHTML).join('')}</div>` : ''}`;
 }
+
+/** Reveals the bots after the game, which is when "surprise me" pays off. */
+const whoWasWho = (s: Session): string => list(s.bots.flatMap((b, i) => (
+  b ? [`${nameOf(s, i + 1)} was ${describePlayer(b)}`] : []))) + '.';
 
 function panelHtml(s: Session, screen: Screen): string {
   const d = nextDecision(s.hand);
   if (screen.confirmingNew) {
     return `<p class="pt-ask">Start a new game?</p><p class="pt-sub">This one will be lost.</p>
-      <div class="pt-acts">${btn('Start over', 'again')}${btn('Keep playing', 'keep', '', 'plain')}</div>`;
+      <div class="pt-acts">${btn('Start over', 'setup')}${btn('Keep playing', 'keep', '', 'plain')}</div>`;
   }
   if (!d && !screen.holding) return resultHtml(s, screen);
   const mine = screen.holding || onlyMove(s) ? null : myDecision(s);
