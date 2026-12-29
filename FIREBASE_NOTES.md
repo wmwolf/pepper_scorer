@@ -33,7 +33,7 @@ redeploy 2026-07-19 for the host claim). Change them by editing that file and ru
 
 ## Emulator tests
 
-`npm run test:emulator` (needs a real Java runtime; wraps `emulators:exec --only auth,database`)
+`npm run test:emulator` (needs a real Java runtime, 25+ with current `firebase-tools`; wraps `emulators:exec --only auth,database`)
 runs `tests/emulator/` — rules coverage via `@firebase/rules-unit-testing` plus end-to-end flows
 across authenticated clients under the real rules. Kept OUT of the fast `npm run test:run`; runs in
 the CI `emulator` job. `src/pages/dev-auction.astro` is a dev-only visual harness for driving the
