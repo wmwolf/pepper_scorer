@@ -3,7 +3,7 @@ import { seededRng } from '../../src/lib/awardRng';
 import { decodeHand, encodeHand, newLog, replay, type HandLog } from '../../src/practice/history';
 import { reportText } from '../../src/practice/report';
 import { choices, judge, winChance } from '../../src/practice/review';
-import { verdictText, worstMistake, type Review } from '../../src/practice/reviewView';
+import { botVerdictText, reviewHtml, verdictText, worstMistake, type Review } from '../../src/practice/reviewView';
 import { botMove, dealNext, myDecision, myView, newSession, restore, save, submit, type Session } from '../../src/practice/session';
 import { hint } from '../../src/practice/hints';
 import { cardName, deal, parseHand } from '../../src/sim/cards';
@@ -70,6 +70,7 @@ describe('the review', () => {
           expect(j.seat).toBe(seat);
           seen.add(j.verdict);
           expect(verdictText(j)).not.toMatch(/undefined|NaN|null/);
+          expect(botVerdictText(j, 'Walt')).not.toMatch(/undefined|NaN|null|your choice/);
           if (j.verdict !== 'same') expect(judge(s.log!, at)).toEqual(j);
         }
       }
@@ -95,13 +96,29 @@ describe('the review', () => {
     ...newLog(startHand(4, false, [strong, rest.slice(0, 6), rest.slice(6, 12), rest.slice(12)], [1]), [30, 30]),
     actions: [{ kind: 'bid', level }], hints,
   });
-  const review = (log: HandLog): Review => ({ open: false, step: null, items: [judge(log, 0)], total: 1, perfect: null });
+  const review = (log: HandLog): Review => ({ open: false, step: null, items: [judge(log, 0)], total: 1, bots: [], botsTotal: 0, perfect: null });
 
   it('calls passing a near-perfect hand a mistake, and says what it cost', () => {
     const worst = worstMistake(review(opening(null)))!;
     expect(worst.verdict).toBe('mistake');
     expect(worst.chance!.best - worst.chance!.mine).toBeGreaterThan(0.1);
     expect(verdictText(worst)).toMatch(/^Better: Bid .* won the game \d+% of the time/);
+  });
+
+  it('shows what a bot got wrong in the review, but never brings it up unasked', () => {
+    hands(11, 1, s => {
+      const bot = s.me === 1 ? 2 : 1;
+      const blunder = { ...judge(opening(null), 0), seat: bot };
+      const r: Review = { open: true, step: null, items: [], total: 0, bots: [blunder], botsTotal: 1, perfect: null };
+      expect(worstMistake(r)).toBeNull();
+      const name = s.game.state.players[bot - 1]!;
+      const html = reviewHtml(s, r);
+      expect(html).toContain('What the bots got wrong');
+      expect(html).toContain(`${name} passed`);
+      expect(html).toContain(`using only what ${name} could see`);
+      expect(reviewHtml(s, { ...r, botsTotal: 2 })).toContain('Looking over the bots');
+      expect(reviewHtml(s, { ...r, bots: [{ ...blunder, verdict: 'same' }] })).toContain('The bots made no mistakes');
+    });
   });
 
   it('never points a finger at someone who followed a hint', () => {

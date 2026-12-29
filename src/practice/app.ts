@@ -171,12 +171,13 @@ export function startPractice(): void {
     }
   };
 
-  /** Judge my choices in short bursts, so the screen never freezes. */
+  /** Judge my choices and then the bots', in short bursts, so the screen never freezes. */
   const lookOver = () => {
     const { log } = s;
     if (!log || screen.review || nextDecision(s.hand)) return;
     const todo = choices(log, s.me);
-    const review: Review = { open: false, step: null, items: [], total: todo.length, perfect: withEveryCardShowing(log) };
+    const bots = [1, 2, 3, 4].filter(seat => seat !== s.me).flatMap(seat => choices(log, seat));
+    const review: Review = { open: false, step: null, items: [], total: todo.length, bots: [], botsTotal: bots.length, perfect: withEveryCardShowing(log) };
     screen.review = review;
     let work: ReturnType<typeof judging> | null = null;
     const next = () => {
@@ -184,12 +185,17 @@ export function startPractice(): void {
       const end = performance.now() + 12;
       while (performance.now() < end) {
         if (!work) {
-          const at = todo.shift();
-          if (at === undefined) { draw(); return; }
+          const at = todo.shift() ?? bots.shift();
+          if (at === undefined) { if (review.open) draw(); return; }
           work = judging(log, at);
         }
         const step = work.next();
-        if (step.done) { review.items.push(step.value); work = null; }
+        if (step.done) {
+          const mine = step.value.seat === s.me;
+          (mine ? review.items : review.bots).push(step.value);
+          work = null;
+          if (mine && todo.length === 0) draw(); // the prompt can show now
+        }
       }
       setTimeout(next, 10);
     };

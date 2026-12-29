@@ -2,7 +2,7 @@
 //
 // Each choice is compared with the hint's. Where they differ, both are played out over the same deals of the
 // hidden cards, by bots, and the cost is the difference in the chance of winning the GAME, so a 4 that
-// loses at 40-41 counts for what it costs. Works for any seat; the screen only asks about the person's.
+// loses at 40-41 counts for what it costs. Works for any seat: the person's choices, and the bots'.
 
 import { calculateScore } from '../lib/gameState';
 import { rngFromHands } from '../lib/awardRng';

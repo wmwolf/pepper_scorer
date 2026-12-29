@@ -85,7 +85,8 @@ One person against three bots. Local only: never import Firebase or `game.ts` he
   `npm run sim:hand -- <code>` replays one with every seat's choices judged. Changing what an action holds means a new tag.
 - `review.ts` judges a choice against the hint by playing both out over deals that fit what THAT SEAT could see; `reviewView.ts` draws it.
   The review is the other exception to `viewFor`: once the hand is over, every card shows. Hindsight is one separate line, never a verdict.
-  It works for any seat, but the screen only asks about the person's (bots are next). Its unasked note is for `mistake`s only (a clear cost
+  The bots' choices are judged too, after the person's, but only the review shows them. A hint's words say "you" to whoever is choosing,
+  so a bot's are quoted (`botVerdictText`). The unasked note is for the person's `mistake`s only (a clear cost
   in the chance of winning the game), never for a choice a hint suggested: keep it rare, or people will stop reading it.
 - Every redraw rebuilds the page, so an effect that plays once is keyed to `screen.moved` or `screen.just`, which `draw` clears.
   Effects are CSS, fit inside the existing pauses and never delay a tap; with reduced motion they don't run at all.
