@@ -284,11 +284,13 @@ function bidToString(bid: string) {
     }
 }
 
+// Clubs and spades use the text glyph (U+FE0E), not the emoji: the emoji is always black, so it
+// disappears in dark mode.
 function trumpToString(trump: string): string {
     switch (trump) {
-      case 'C': return '♣️';
+      case 'C': return '♣︎';
       case 'D': return '♦️';
-      case 'S': return '♠️';
+      case 'S': return '♠︎';
       case 'H': return '♥️';
       case 'N': return '∅';
       default: return trump;
@@ -613,10 +615,10 @@ export function renderAuction(gm: GameManager, mp: MultiplayerManager) {
     const trumpMenu = (heading: string, showCancel: boolean) => `
         <p class="text-gray-800 mb-3">${heading}</p>
         <div class="grid grid-cols-3 md:grid-cols-5 gap-4">
-            <button class="${suitBtn}" data-suit="C">♣️</button>
+            <button class="${suitBtn}" data-suit="C">♣︎</button>
             <button class="${suitBtn}" data-suit="D">♦️</button>
             <button class="${suitBtn}" data-suit="H">♥️</button>
-            <button class="${suitBtn}" data-suit="S">♠️</button>
+            <button class="${suitBtn}" data-suit="S">♠︎</button>
             <button class="${suitBtn}" data-suit="N"><span class="text-xl font-mathematical">∅</span></button>
         </div>
         ${showCancel ? '<div class="mt-2"><button id="auction-trump-cancel" class="text-sm text-gray-500 underline">Keep current trump</button></div>' : ''}`;
@@ -2001,7 +2003,7 @@ function createConfettiEffect() {
         
         ${seriesScoresHtml}
         
-        <div class="bg-white bg-opacity-10 rounded-lg p-6 backdrop-blur-sm mb-8">
+        <div class="bg-pure-white bg-opacity-10 rounded-lg p-6 backdrop-blur-sm mb-8">
           <div class="grid grid-cols-2 gap-8">
             <div class="space-y-2 ${winnerIndex === 0 ? 'text-yellow-300' : 'text-white'}">
               <h3 class="text-xl font-semibold">${esc(gameManager.state.teams[0])}</h3>
@@ -2073,7 +2075,7 @@ function createConfettiEffect() {
           <h4 class="text-lg font-semibold text-gray-200 mb-4">Enjoyed the scoring experience?</h4>
           <div id="bmc-container" class="flex justify-center">
             <a href="https://buymeacoffee.com/billwolf" target="_blank" rel="noopener noreferrer" 
-            class="inline-flex items-center gap-2 px-8 py-4 bg-yellow-400 text-black font-bold rounded-lg hover:bg-yellow-300 transform hover:scale-105 transition-all shadow-lg">
+            class="inline-flex items-center gap-2 px-8 py-4 bg-yellow-400 text-gray-950 font-bold rounded-lg hover:bg-yellow-300 transform hover:scale-105 transition-all shadow-lg">
               <span class="text-2xl">🍕</span> 
               <span>Buy me a piece of pizza</span>
             </a>

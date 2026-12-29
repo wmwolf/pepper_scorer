@@ -97,6 +97,28 @@
 
 .pt-awards { display: grid; gap: 1rem; margin-top: 1rem; grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr)); }
 
+/* Dark mode. Playing cards stay white, like real ones. */
+html.dark .pt-bar { color: #d1d5db; }
+html.dark :is(.pt-score, .pt-panel) { background: #1f2937; border-color: #374151; color: #e5e7eb; }
+html.dark .pt-score.us { border-color: #60a5fa; }
+html.dark .pt-ask { color: #f3f4f6; }
+html.dark :is(.pt-sub, .pt-foot) { color: #b8c0cb; }
+html.dark :is(.pt-menu, .pt-link) { color: #93c5fd; }
+html.dark .pt-menu:hover { background: #1e3a5f; }
+html.dark .pt-table { background: #0f4a31; }
+html.dark .pc { background: #f3f4f6; }
+html.dark .pt-hand .pc.no { background: #6b7280; color: #1f2937; }
+html.dark .pt-hand .pc.no.red { color: #5f1414; }
+html.dark .pt-btn.plain { background: #374151; color: #f3f4f6; }
+html.dark .pt-btn.plain:hover { background: #4b5563; }
+html.dark .pt-btn.suit { background: #111827; color: #f3f4f6; border-color: #6b7280; }
+html.dark .pt-btn.suit:hover { background: #374151; }
+html.dark .pt-btn.suit.red { color: #fca5a5; }
+html.dark .pt-hint { background: #453411; color: #fde68a; }
+html.dark .pt-talk button { color: #f3f4f6; border-color: #6b7280; }
+html.dark .pt-talk button.some { background: #1e3a5f; border-color: #60a5fa; }
+html.dark .pt-talk button.some b { color: #93c5fd; }
+
 /* Landscape phones and wide screens: put the panel beside the table. */
 @media (min-width: 900px) and (min-height: 501px) {
   .pt { --card-w: 5rem; max-width: 64rem; }

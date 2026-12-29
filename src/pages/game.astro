@@ -202,10 +202,10 @@ import BaseLayout from '../layouts/BaseLayout.astro';
           <div id="trump-controls" class="hidden space-y-4">
             <h3 class="text-lg font-medium text-gray-900 mb-4">Select Trump</h3>
             <div class="grid grid-cols-2 md:grid-cols-5 gap-3">
-              <button class="btn-trump" data-suit="C">♣️</button>
+              <button class="btn-trump" data-suit="C">♣︎</button>
               <button class="btn-trump" data-suit="D">♦️</button>
               <button class="btn-trump" data-suit="H">♥️</button>
-              <button class="btn-trump" data-suit="S">♠️</button>
+              <button class="btn-trump" data-suit="S">♠︎</button>
               <button class="btn-trump" data-suit="N">
                 <span class="text-2xl font-mathematical">∅</span>
               </button>
@@ -358,7 +358,7 @@ import BaseLayout from '../layouts/BaseLayout.astro';
   }
 
   .btn-trump[data-suit="C"], .btn-trump[data-suit="S"] {
-    @apply text-black;
+    @apply text-black text-2xl leading-5;
   }
   
   /* Victory animations */

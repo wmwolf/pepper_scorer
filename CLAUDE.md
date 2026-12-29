@@ -148,6 +148,13 @@ award fires. Strategy, tuning history and award findings are in `docs/bot-strate
 - Use `isPepperRound(handIndex)` to check if special rules apply
 - Pepper rounds have automatic bidding progression and forced play/fold decisions
 
+### Dark mode
+- The palette lives in `tailwind.config.mjs`, not in `dark:` classes: `bg-white`/`bg-gray-*`/tints, `text-gray-*`, borders etc.
+  are CSS variables that change under `html.dark`, so ordinary classes work in both themes, runtime HTML included.
+- `bg-pure-white` stays white. Solid colors (`bg-blue-600`, `text-white`) are the same in both; put `text-gray-950` on yellow.
+- Write ♣ and ♠ with U+FE0E (text), never as emoji, which are always black. Avoid raw hex; use `theme('textColor.gray.800')`.
+- The theme follows the device until the navbar button is used (`theme` in localStorage; set before first paint in `BaseLayout`).
+
 ## Code Style
 - Match the surrounding code. Path alias `@/` maps to `src/` (astro.config.mjs). camelCase for
   values, PascalCase for types/classes. Null-check DOM lookups. Run tests often.

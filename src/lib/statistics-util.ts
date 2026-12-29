@@ -1029,17 +1029,17 @@ export function generateStatisticsHTML(
             
             // Set bar color based on suit
             const barColor = suit === 'H' || suit === 'D' ? 'bg-red-500' : 
-                           suit === 'C' || suit === 'S' ? 'bg-gray-800' : 
+                           suit === 'C' || suit === 'S' ? 'bg-gray-800 dark:bg-slate-300' : 
                            'bg-blue-500';
                            
             // Get suit symbol
             // Define valid keys
             type SuitKey = 'C' | 'D' | 'H' | 'S' | 'N';
             const suitSymbols: Record<SuitKey, string> = {
-              'C': '♣️',
+              'C': '♣︎',
               'D': '♦️', 
               'H': '♥️', 
-              'S': '♠️', 
+              'S': '♠︎', 
               'N': '∅'
             };
             

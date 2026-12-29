@@ -94,7 +94,7 @@ export function generateAwardCardHTML(award: {
       <div class="${cardStyle.headerBg} px-4 py-3 text-white relative">
         <div class="flex justify-between items-center">
           <h3 class="text-xl font-bold">${award.name}</h3>
-          <span class="text-xs px-2 py-1 bg-white/20 rounded-full">${badgeText}</span>
+          <span class="text-xs px-2 py-1 bg-pure-white/20 rounded-full">${badgeText}</span>
         </div>
         <p class="text-white/90 text-sm mt-1 text-left">${award.description}</p>
       </div>
