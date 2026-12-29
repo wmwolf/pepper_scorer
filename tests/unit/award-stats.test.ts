@@ -134,7 +134,7 @@ describe('Award Statistics Display', () => {
       '21PHP2', // Alice bids Pepper again
       '22PHP2', // Bob bids Pepper again
       '11PHP2', // Alice bids Pepper third time
-    ];
+    ].flatMap(hand => [hand, hand]); // enough bids for Alice to earn something
     
     const teams = ['Team 1', 'Team 2'];
     const finalScores: [number, number] = [15, 10];

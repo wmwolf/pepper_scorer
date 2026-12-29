@@ -1,0 +1,199 @@
+// The bot simulator (src/sim) must play legal Pepper: these tests check the card rules, that every
+// simulated hand is one the app itself could have recorded, and that the bots play competently.
+
+import { describe, it, expect } from 'vitest';
+import { GameManager, calculateScore, decodeHand } from '@/lib/gameState';
+import { seededRng } from '@/lib/awardRng';
+import {
+  NO_TRUMP, POWER, SUIT_OF, deal, legalPlays, parseCard, parseHand, trickValue, type Card,
+} from '@/sim/cards';
+import { heuristicPlayer, playOut } from '@/sim/cardplay';
+import { chooseDiscard, choosePass, handTricks, stops } from '@/sim/evaluate';
+import { solveDefenderTricks } from '@/sim/solver';
+import { playGame, playSeries, type Bot } from '@/sim/engine';
+import { playMatch } from '@/sim/match';
+import { FIRST_GUESS, STEADY, TUNED, chooseBid, negotiate } from '@/sim/strategy';
+import { PERSONALITIES, seatTable } from '@/sim/personalities';
+
+const [C, D, S, H] = [0, 1, 2, 3];
+const steady: Bot[] = [0, 1, 2, 3].map(() => ({ strategy: TUNED, personality: STEADY }));
+
+describe('sim cards', () => {
+  it('ranks the bowers above the trump ace and moves the left bower into trump', () => {
+    const [right, left, ace] = parseHand('JS JC AS');
+    expect(POWER[S][right]).toBeGreaterThan(POWER[S][left]);
+    expect(POWER[S][left]).toBeGreaterThan(POWER[S][ace]);
+    expect(SUIT_OF[S][left]).toBe(S);
+    expect(SUIT_OF[H][left]).toBe(C); // an ordinary club when hearts are trump
+    expect(SUIT_OF[H][parseCard('JD')]).toBe(H);
+  });
+
+  it('makes the left bower follow trump, not its printed suit', () => {
+    const hand = parseHand('JC 9H');
+    expect(legalPlays(hand, S, S)).toEqual([parseCard('JC')]);
+    expect(legalPlays(hand, C, S)).toEqual(hand); // void in clubs
+  });
+
+  it('lets trump beat the led suit and gives off-suit discards no value', () => {
+    expect(trickValue(parseCard('9S'), H, S)).toBeGreaterThan(trickValue(parseCard('AH'), H, S));
+    expect(trickValue(parseCard('AD'), H, S)).toBe(0);
+    expect(trickValue(parseCard('AS'), H, NO_TRUMP)).toBe(0);
+  });
+
+  it('deals 24 distinct cards', () => {
+    const hands = deal(seededRng(1));
+    expect(hands.map(h => h.length)).toEqual([6, 6, 6, 6]);
+    expect(new Set(hands.flat()).size).toBe(24);
+  });
+});
+
+describe('sim hand judgement', () => {
+  it('values a hand of top trumps as a sure sweep and a hand of nines as hopeless', () => {
+    expect(handTricks(parseHand('JS JC AS KS QS AH'), S, true)).toBeGreaterThan(6);
+    expect(handTricks(parseHand('9H 10H 9D 10D 9C QC'), S, false)).toBeLessThan(2);
+  });
+
+  it('counts stops the way players announce them', () => {
+    expect(stops(parseHand('JS 9H 10H 9D 10D QC'), S)).toBeGreaterThan(1.4);       // right bower: one on
+    expect(stops(parseHand('JC 9H 10H 9D 10D QC'), S)).toBeLessThan(0.5);          // bare left falls
+    expect(stops(parseHand('JC 9S 10H 9D 10D QC'), S)).toBeGreaterThan(1.2);       // guarded left
+  });
+
+  it('passes bowers first and discards from the shortest side suit', () => {
+    expect(choosePass(parseHand('JC AH AD KS 9D 9H'), S)).toBe(parseCard('JC'));
+    expect(choosePass(parseHand('9S AH KD KH 9D 9H'), S)).toBe(parseCard('AH'));
+    expect(chooseDiscard(parseHand('JS AS KS QD 9H 10H'), S)).toBe(parseCard('QD'));
+  });
+});
+
+describe('sim trick play', () => {
+  const brute = (hands: Card[][], t: number, p: number, trick: Array<{ player: number; card: Card }>): number => {
+    const led = trick.length ? SUIT_OF[t][trick[0].card] : null;
+    if (trick.length === 3) {
+      const w = trick.reduce((a, b) => (trickValue(b.card, led!, t) > trickValue(a.card, led!, t) ? b : a));
+      return (w.player ? 1 : 0) + (hands[0].length ? brute(hands, t, w.player, []) : 0);
+    }
+    const results = legalPlays(hands[p], led, t).map(card =>
+      brute(hands.map(h => h.filter(c => c !== card)), t, (p + 1) % 3, [...trick, { player: p, card }]));
+    return p === 0 ? Math.min(...results) : Math.max(...results);
+  };
+
+  it('solver matches brute force on three-card endings', () => {
+    const rng = seededRng(2);
+    for (let i = 0; i < 150; i++) {
+      const hands = deal(rng).slice(0, 3).map(h => h.slice(0, 3));
+      expect(solveDefenderTricks(hands, i % 5, i % 3)).toBe(brute(hands, i % 5, i % 3, []));
+    }
+  });
+
+  it('heuristic play lands close to perfect play on average', () => {
+    const rng = seededRng(3);
+    let perfect = 0;
+    let actual = 0;
+    const n = 1000;
+    for (let i = 0; i < n; i++) {
+      const [bidder, left, partner, right] = deal(rng);
+      const trump = [C, D, S, H].reduce((a, b) => (handTricks(bidder, b, false) > handTricks(bidder, a, false) ? b : a));
+      const out = chooseDiscard(bidder, trump);
+      const held = bidder.filter(c => c !== out).concat(choosePass(partner, trump));
+      perfect += solveDefenderTricks([held, left, right], trump, 0);
+      actual += playOut([held, left, right], trump, out, [heuristicPlayer, heuristicPlayer, heuristicPlayer]).defenderTricks;
+    }
+    expect(Math.abs(perfect - actual) / n).toBeLessThan(0.15);
+  });
+});
+
+describe('sim bidding', () => {
+  const call = (cards: string, high: number, us: number, them: number, partner = false, strategy = TUNED) =>
+    chooseBid(parseHand(cards), high, partner, { us, them }, strategy, STEADY, seededRng(1));
+
+  it('settles for 6 on a no-trump hand that is not quite a sure sweep', () => {
+    const hand = 'AS KS AH KH AD 9C';
+    expect(call(hand, -1, 0, 0)).toEqual({ level: 2, trump: NO_TRUMP });
+    expect(call(hand, -1, 0, 0, false, { ...TUNED, noTrumpSix: 0 })).toEqual({ level: 3, trump: NO_TRUMP });
+  });
+
+  it('bids a suicide 6 only when the opponents could not win on the tricks they take', () => {
+    const weak = 'KH QH 10H AS 9D 9C'; // worth about 3
+    const level = (high: number, them: number, partner = false) => call(weak, high, 20, them, partner)?.level ?? null;
+    expect(level(1, 20)).toBeNull(); // their 5 doesn't win: let them have it
+    expect(level(1, 37)).toBe(2);
+    expect(level(1, 41)).toBeNull();
+    expect(level(1, 37, true)).toBeNull(); // partner's 5 needs no saving
+  });
+});
+
+describe('sim negotiation', () => {
+  const level = { us: 0, them: 0 };
+  it('always plays clubs', () => {
+    expect(negotiate(3, C, 0, 6, level, TUNED, TUNED).play).toBe(true);
+  });
+  it('folds a hopeless hand, but never when folding loses the game', () => {
+    expect(negotiate(2, S, 0, 6, level, TUNED, TUNED)).toMatchObject({ play: false, free: 0 });
+    expect(negotiate(2, S, 0, 6, { us: 10, them: 38 }, TUNED, TUNED).play).toBe(true);
+  });
+  it('never grants free tricks that would win the game for the defenders', () => {
+    const s = negotiate(0, S, 1, 0, { us: 41, them: 10 }, TUNED, TUNED);
+    expect(s.play || s.free === 0).toBe(true);
+  });
+});
+
+describe('sim games', () => {
+  it('only ever produces hands the app could have recorded', () => {
+    const rng = seededRng(4);
+    for (let g = 0; g < 400; g++) {
+      const { manager } = playGame(seatTable('mixed', rng), rng);
+      const codes = manager.state.hands;
+      const scores = [0, 0];
+      codes.forEach((code, i) => {
+        expect(code).toMatch(/^[1-4](0|[1-4][456PMD][CDSHN][PF][0-6])$/);
+        const h = decodeHand(code);
+        expect(h.dealer).toBe((i % 4) + 1);
+        if (i < 4) expect([h.bidWinner, h.bid]).toEqual([(h.dealer % 4) + 1, 'P']);
+        else expect(h.bid).not.toBe('P');
+        if (code.length === 2) return;
+        if (h.trump === 'C') expect(h.decision).toBe('P');
+        if (h.decision === 'F') {
+          const most = h.bid === 'P' || h.bid === 4 ? 2 : h.bid === 5 ? 1 : 0;
+          expect(h.tricks).toBeLessThanOrEqual(most);
+        }
+        calculateScore(code).forEach((s, t) => { scores[t] += s; });
+      });
+      expect(manager.getScores()).toEqual(scores);
+      expect(manager.isGameComplete()).toBe(true);
+    }
+  });
+
+  it('is reproducible from a seed', () => {
+    const run = (seed: number) => {
+      const rng = seededRng(seed);
+      return playGame(seatTable('mixed', rng), rng).manager.state.hands;
+    };
+    expect(run(9)).toEqual(run(9));
+    expect(run(9)).not.toEqual(run(10));
+  });
+
+  it('plays a full best-of-three that survives a save and reload', () => {
+    const { manager, games } = playSeries(steady, seededRng(5));
+    expect(manager.isSeriesComplete()).toBe(true);
+    expect(manager.state.completedGames).toHaveLength(games.length);
+    expect(Math.max(...manager.state.seriesScores!)).toBe(2);
+    expect(GameManager.fromJSON(manager.toJSON()).state.seriesWinner).toBe(manager.state.seriesWinner);
+  });
+
+  it('finishes games at every kind of table', () => {
+    for (const table of Object.keys(PERSONALITIES)) {
+      const rng = seededRng(6);
+      let hands = 0;
+      for (let g = 0; g < 50; g++) hands += playGame(seatTable(table, rng), rng).hands.length;
+      expect(hands / 50).toBeGreaterThan(8);
+      expect(hands / 50).toBeLessThan(35);
+    }
+    expect(() => seatTable('nobody', seededRng(1))).toThrow(/Unknown table/);
+  });
+
+  it('tuned bots clearly beat the untuned first guess', () => {
+    const r = playMatch(TUNED, FIRST_GUESS, { pairs: 600, seed: 7 });
+    expect(r.winRate).toBeGreaterThan(0.55);
+  });
+});

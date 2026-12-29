@@ -11,7 +11,7 @@ Pepper Scorer is an Astro-based web application for scoring the card game Pepper
 ### Core Game Logic (`src/lib/`)
 - **gameState.ts**: Central game state management with `GameManager` class. Handles hand encoding, score calculation, series management, and undo functionality. This is the heart of the application's game logic.
 - **game.ts**: UI controller and main gameplay orchestration. Contains complex UI update logic, confetti effects, and victory celebration handling. Imports and manages all other game components.
-- **pepper-awards.ts**: Comprehensive award system with 23+ different awards for individual games and series. Contains award definitions, evaluation logic, and selection algorithms.
+- **pepper-awards.ts**: Comprehensive award system with 35+ different awards for individual games and series. Contains award definitions, evaluation logic, and selection algorithms.
 - **statistics-util.ts**: Advanced statistical analysis and HTML generation for game summaries.
 
 ### Firebase Layer (merged into `main` since the Phase 8 multiplayer work)
@@ -54,8 +54,19 @@ Analyzes completed games/series to assign three buckets — **team**, **player**
 `pepper-awards.ts`. **Selection** (`selectGameAwards`/`selectSeriesAwards`) picks ONE award per bucket
 by **weighted-random among the ELIGIBLE** ones (`AWARD_WEIGHTS` favors rarer/notable awards),
 **seeded from the completed game's hands** (`rngFromHands`, `awardRng.ts`) so every synced device —
-and every refresh — shows the SAME awards while different games vary. Do NOT reintroduce the old
+and every refresh — shows the SAME awards while different games vary. A bucket nobody earned gives its slot
+to another earned award, so two awards of one kind is normal. Do NOT reintroduce the old
 "first-eligible-per-bucket, then break" walk — it structurally starved most awards.
+
+### Bot Simulator (`src/sim/`, QA only — nothing in the app imports it)
+Deals real cards and plays full games/series through the production `GameManager`, to see how often each
+award fires. Strategy, tuning history and award findings are in `docs/bot-strategy.md`.
+- `strategy.ts` (`TUNED` thresholds, bidding, negotiation), `evaluate.ts` (hand value / stops),
+  `cardplay.ts` (tricks), `personalities.ts` (who is at the table), `awardReport.ts` (the report).
+- Changing an award's rule means updating its `METRICS` entry in `awardReport.ts`;
+  `sim-award-report.test.ts` fails if they drift.
+- `tests/helpers/randomGames.ts` is the older outcome-sampling generator. It still backs the reachability
+  tests (it hits rare awards more often); use the simulator for realistic rates.
 
 ## Commands
 - `npm install` — install dependencies
@@ -64,6 +75,8 @@ and every refresh — shows the SAME awards while different games vary. Do NOT r
 - **Before committing, run all three:** `npm run typecheck && npm run lint && npm run test:run`
   (types via `tsc --noEmit`, ESLint on `src/**/*.ts`, full unit+integration suite via `vitest run`).
   Watch for: unused vars, possibly-undefined property/array access, missing type annotations.
+- `npm run sim:awards` — award earn rates over simulated games (`-- --help` for options); `npm run sim:match` —
+  A/B test a bot strategy change.
 - `npm run test:emulator` — Firebase rules/wiring tests (needs Java; see `FIREBASE_NOTES.md`).
 
 ## Testing
@@ -104,7 +117,7 @@ and every refresh — shows the SAME awards while different games vary. Do NOT r
 - **Gotchas:** (1) an award's `case` in `evaluateAward` MUST live in the switch matching its `type`
   (`team` vs `player`) or it's unreachable (this was the `gambling_problem`/`punching_bag` bug).
   (2) "Dubious" awards are identified by id sets (`GAME_DUBIOUS_IDS`/`SERIES_DUBIOUS_IDS`); `game.ts`
-  keeps a parallel list for amber card styling — keep them in sync. (3) A fold that negotiated
+  styles the amber cards through `isDubiousAward`. (3) A fold that negotiated
   tricks counts as a SUCCESSFUL defense (matches the award definition). (4) Icons are emoji mapped by
   name in `game.ts`'s `iconMap`.
 - **Award rules (audit 2026-12-29):** settle ties with `pickBest` (seeded from the hands), never by
@@ -112,6 +125,7 @@ and every refresh — shows the SAME awards while different games vary. Do NOT r
   don't count toward awards about judgment (`failedChosenBids`). Anything used both to pick a winner
   and to describe the win belongs in the "Shared Award Logic" helpers. `technicalDefinition` is shown
   to players as "Criteria", so it must state every minimum the code enforces.
+- After adding an award or changing a cutoff, run `npm run sim:awards` and check "all three awards shown".
 - Statistics HTML is generated server-side style but executed in the browser.
 - Debug/preview a completed game's award cards: on `/game`, `importGame({players,teams,hands})`
   (console) or set `localStorage.debugGame` — a completed hand-set shows the victory cards; awards

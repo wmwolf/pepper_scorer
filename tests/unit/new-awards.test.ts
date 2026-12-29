@@ -1,6 +1,5 @@
 import { describe, it, expect } from 'vitest'
 import {
-  selectGameAwards,
   selectSeriesAwards,
   evaluateAward,
   gameAwards,
@@ -10,6 +9,11 @@ import {
   trackAwardData,
   initializeAwardTracking
 } from '../../src/lib/statistics-util'
+import type { AwardTrackingData } from '../../src/lib/statistics-util'
+
+/** Every game award someone earned. Selection shows a random few of these, so don't test through it. */
+const earnedAwards = (data: AwardTrackingData) =>
+  gameAwards.map(def => evaluateAward(def, data)).filter(award => award !== null)
 
 describe('New Awards System', () => {
   const players = ['Alice', 'Bob', 'Charlie', 'Dana']
@@ -33,7 +37,7 @@ describe('New Awards System', () => {
       ]
       
       const awardData = trackAwardData(hands, players, teams, [25, 30], 0)
-      const selectedAwards = selectGameAwards(awardData)
+      const selectedAwards = earnedAwards(awardData)
       
       const playingItSafeAward = selectedAwards.find(award => award.id === 'playing_it_safe')
       expect(playingItSafeAward).toBeTruthy()
@@ -50,7 +54,7 @@ describe('New Awards System', () => {
       ]
       
       const awardData = trackAwardData(hands, players, teams, [15, 5], 0)
-      const selectedAwards = selectGameAwards(awardData)
+      const selectedAwards = earnedAwards(awardData)
       
       const playingItSafeAward = selectedAwards.find(award => award.id === 'playing_it_safe')
       expect(playingItSafeAward).toBeFalsy()
@@ -71,7 +75,7 @@ describe('New Awards System', () => {
       ]
       
       const awardData = trackAwardData(hands, players, teams, [25, 10], 0)
-      const selectedAwards = selectGameAwards(awardData)
+      const selectedAwards = earnedAwards(awardData)
       
       const playingItSafeAward = selectedAwards.find(award => award.id === 'playing_it_safe')
       expect(playingItSafeAward).toBeTruthy()
@@ -93,7 +97,7 @@ describe('New Awards System', () => {
       ]
       
       const awardData = trackAwardData(hands, players, teams, [28, 12], 0)
-      const selectedAwards = selectGameAwards(awardData)
+      const selectedAwards = earnedAwards(awardData)
       
       const playingItSafeAward = selectedAwards.find(award => award.id === 'playing_it_safe')
       expect(playingItSafeAward).toBeTruthy()
@@ -112,7 +116,7 @@ describe('New Awards System', () => {
       ]
       
       const awardData = trackAwardData(hands, players, teams, [15, 8], 0)
-      const selectedAwards = selectGameAwards(awardData)
+      const selectedAwards = earnedAwards(awardData)
       
       const noTrumpAward = selectedAwards.find(award => award.id === 'no_trump_no_problem')
       expect(noTrumpAward).toBeTruthy()
@@ -127,7 +131,7 @@ describe('New Awards System', () => {
       ]
       
       const awardData = trackAwardData(hands, players, teams, [12, 3], 0)
-      const selectedAwards = selectGameAwards(awardData)
+      const selectedAwards = earnedAwards(awardData)
       
       const noTrumpAward = selectedAwards.find(award => award.id === 'no_trump_no_problem')
       expect(noTrumpAward).toBeFalsy()
@@ -147,7 +151,7 @@ describe('New Awards System', () => {
       ]
       
       const awardData = trackAwardData(hands, players, teams, [22, 8], 0)
-      const selectedAwards = selectGameAwards(awardData)
+      const selectedAwards = earnedAwards(awardData)
       
       const noTrumpAward = selectedAwards.find(award => award.id === 'no_trump_no_problem')
       expect(noTrumpAward).toBeTruthy()
@@ -168,7 +172,7 @@ describe('New Awards System', () => {
       ]
       
       const awardData = trackAwardData(hands, players, teams, [18, 10], 0)
-      const selectedAwards = selectGameAwards(awardData)
+      const selectedAwards = earnedAwards(awardData)
       
       const noTrumpAward = selectedAwards.find(award => award.id === 'no_trump_no_problem')
       expect(noTrumpAward).toBeTruthy()
@@ -189,7 +193,7 @@ describe('New Awards System', () => {
       awardData.winningTeam = 0 // Team 1 wins
       awardData.winningTeamName = 'Team 1'
       
-      const selectedAwards = selectGameAwards(awardData)
+      const selectedAwards = earnedAwards(awardData)
       
       const footprintsAward = selectedAwards.find(award => award.id === 'footprints_in_the_sand')
       expect(footprintsAward).toBeTruthy()
@@ -207,7 +211,7 @@ describe('New Awards System', () => {
       awardData.winningTeam = 1 // Team 2 wins, not Alice's team
       awardData.winningTeamName = 'Team 2'
       
-      const selectedAwards = selectGameAwards(awardData)
+      const selectedAwards = earnedAwards(awardData)
       
       const footprintsAward = selectedAwards.find(award => award.id === 'footprints_in_the_sand')
       expect(footprintsAward).toBeFalsy()
@@ -225,7 +229,7 @@ describe('New Awards System', () => {
       awardData.winningTeam = 0 // Team 1 wins
       awardData.winningTeamName = 'Team 1'
 
-      const selectedAwards = selectGameAwards(awardData)
+      const selectedAwards = earnedAwards(awardData)
 
       const footprintsAward = selectedAwards.find(award => award.id === 'footprints_in_the_sand')
       expect(footprintsAward).toBeTruthy()
@@ -244,7 +248,7 @@ describe('New Awards System', () => {
       awardData.winningTeam = 0
       awardData.winningTeamName = 'Team 1'
 
-      const selectedAwards = selectGameAwards(awardData)
+      const selectedAwards = earnedAwards(awardData)
 
       const footprintsAward = selectedAwards.find(award => award.id === 'footprints_in_the_sand')
       expect(footprintsAward).toBeFalsy()
@@ -261,7 +265,7 @@ describe('New Awards System', () => {
       awardData.winningTeam = 0
       awardData.winningTeamName = 'Team 1'
       
-      const selectedAwards = selectGameAwards(awardData)
+      const selectedAwards = earnedAwards(awardData)
       
       const footprintsAward = selectedAwards.find(award => award.id === 'footprints_in_the_sand')
       expect(footprintsAward).toBeFalsy() // 70% < 75% threshold
@@ -443,14 +447,13 @@ describe('Moon Struck Award - only counts failed Moon/Double Moon bids', () => {
   })
 })
 
-describe('Game team-award fallback references valid game-scope ids', () => {
+describe('Defensive Fortress', () => {
   const players = ['Alice', 'Bob', 'Charlie', 'Dana']
   const teams = ['Team 1', 'Team 2']
 
   it('yields a team-scoped award when a team dominates defensively', () => {
     // Alice (player 1, Team 1) bids 4 and is set five times.
     // Team 2 (the defenders) therefore set the bidders 5 times -> defensive_fortress qualifies.
-    // The fallback (and main team-award selection) must resolve to a real game-scope team id.
     const hands = [
       '114HP3', // Alice bids 4, set (defenders get 3)
       '214HP3',
@@ -461,11 +464,8 @@ describe('Game team-award fallback references valid game-scope ids', () => {
 
     const awardData = trackAwardData(hands, players, teams, [0, 20], 1)
 
-    const awards = selectGameAwards(awardData)
-    const teamAward = awards.find(a => a.type === 'team')
-    expect(teamAward).toBeDefined()
-    // The only game-scope team awards that can be produced here are valid game-scope ids.
-    expect(['defensive_fortress', 'bid_specialists', 'remember_the_time', 'helping_hand'])
-      .toContain(teamAward?.id)
+    const awards = earnedAwards(awardData)
+    expect(awards.find(a => a.id === 'defensive_fortress')?.winner).toBe('Team 2')
+    expect(awards.every(a => a.scope === 'game')).toBe(true)
   })
 })
