@@ -8,11 +8,11 @@ import {
   NO_TRUMP, POWER, SUIT_OF, deal, legalPlays, parseCard, parseHand, trickValue, type Card,
 } from '@/sim/cards';
 import { heuristicPlayer, playOut } from '@/sim/cardplay';
-import { chooseDiscard, choosePass, handTricks, stops } from '@/sim/evaluate';
+import { chooseDiscard, choosePass, handTricks } from '@/sim/evaluate';
 import { solveDefenderTricks } from '@/sim/solver';
 import { playGame, playSeries, type Bot } from '@/sim/engine';
 import { playMatch } from '@/sim/match';
-import { FIRST_GUESS, STEADY, TUNED, chooseBid, negotiate } from '@/sim/strategy';
+import { FIRST_GUESS, STEADY, TUNED, chooseBid, defend, grants } from '@/sim/strategy';
 import { PERSONALITIES, seatTable } from '@/sim/personalities';
 
 const [C, D, S, H] = [0, 1, 2, 3];
@@ -51,12 +51,6 @@ describe('sim hand judgement', () => {
   it('values a hand of top trumps as a sure sweep and a hand of nines as hopeless', () => {
     expect(handTricks(parseHand('JS JC AS KS QS AH'), S, true)).toBeGreaterThan(6);
     expect(handTricks(parseHand('9H 10H 9D 10D 9C QC'), S, false)).toBeLessThan(2);
-  });
-
-  it('counts stops the way players announce them', () => {
-    expect(stops(parseHand('JS 9H 10H 9D 10D QC'), S)).toBeGreaterThan(1.4);       // right bower: one on
-    expect(stops(parseHand('JC 9H 10H 9D 10D QC'), S)).toBeLessThan(0.5);          // bare left falls
-    expect(stops(parseHand('JC 9S 10H 9D 10D QC'), S)).toBeGreaterThan(1.2);       // guarded left
   });
 
   it('passes bowers first and discards from the shortest side suit', () => {
@@ -125,16 +119,17 @@ describe('sim bidding', () => {
 
 describe('sim negotiation', () => {
   const level = { us: 0, them: 0 };
-  it('always plays clubs', () => {
-    expect(negotiate(3, C, 0, 6, level, TUNED, TUNED).play).toBe(true);
-  });
   it('folds a hopeless hand, but never when folding loses the game', () => {
-    expect(negotiate(2, S, 0, 6, level, TUNED, TUNED)).toMatchObject({ play: false, free: 0 });
-    expect(negotiate(2, S, 0, 6, { us: 10, them: 38 }, TUNED, TUNED).play).toBe(true);
+    expect(defend(2, S, 0, level, TUNED)).toEqual({ choice: 'fold' });
+    expect(defend(2, S, 0, { us: 10, them: 38 }, TUNED)).toEqual({ choice: 'play' });
+  });
+  it('asks for tricks on a doubtful hand, whatever the temperament', () => {
+    for (const lean of [-0.4, 0]) expect(defend(0, S, 0.5, level, TUNED, lean)).toEqual({ choice: 'ask', tricks: 1 });
+    expect(defend(3, S, 0.5, level, TUNED)).toEqual({ choice: 'fold' }); // nothing to ask for on a moon
   });
   it('never grants free tricks that would win the game for the defenders', () => {
-    const s = negotiate(0, S, 1, 0, { us: 41, them: 10 }, TUNED, TUNED);
-    expect(s.play || s.free === 0).toBe(true);
+    expect(grants(0, 2, 0, level, TUNED)).toBe(true);
+    expect(grants(0, 2, 0, { us: 10, them: 41 }, TUNED)).toBe(false);
   });
 });
 

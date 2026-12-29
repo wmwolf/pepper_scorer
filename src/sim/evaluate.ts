@@ -4,15 +4,7 @@
 // carry around. See docs/bot-strategy.md for how they were derived and how well they predict.
 
 /* eslint-disable no-unused-vars -- the base rule misreads parameter names in function types */
-import { ACE, KING, LEFT, NO_TRUMP, POWER, QUEEN, RIGHT, SUIT_OF, type Card } from './cards';
-
-/** Card powers by effective suit, high to low. */
-function bySuit(hand: Card[], trump: number): number[][] {
-  const suits: number[][] = [[], [], [], []];
-  for (const c of hand) suits[SUIT_OF[trump][c]].push(POWER[trump][c]);
-  for (const s of suits) if (s.length > 1) s.sort((a, b) => b - a);
-  return suits;
-}
+import { ACE, KING, NO_TRUMP, POWER, QUEEN, SUIT_OF, bySuit, type Card } from './cards';
 
 interface TrumpWeights {
   base: number;
@@ -66,28 +58,6 @@ export function handTricks(hand: Card[], trump: number, afterExchange: boolean):
     } else if (s.length === 0) v += w.sideVoid;
     else if (s[0] === ACE) v += w.sideAce + (s[1] === KING ? w.sideAceKing : 0);
     else if (s[0] === KING) v += s.length > 1 ? w.sideKingGuarded : w.sideKingBare;
-  }
-  return v;
-}
-
-/** Defensive "stops": tricks this hand expects to take on defense against `trump`. */
-export function stops(hand: Card[], trump: number): number {
-  const suits = bySuit(hand, trump);
-  let v = 0;
-  for (let i = 0; i < 4; i++) {
-    const s = suits[i];
-    if (s.length === 0) continue;
-    if (trump === NO_TRUMP) {
-      if (s[0] === ACE) v += 1;
-      else if (s[0] === KING) v += s.length > 1 ? 0.45 : 0.2;
-      else if (s[0] === QUEEN && s.length >= 3) v += 0.1;
-    } else if (i === trump) {
-      if (s[0] === RIGHT) v += s[1] === LEFT ? 2.6 : 1.55;
-      else if (s[0] === LEFT) v += s.length > 1 ? 1.4 : 0.2;       // the left needs a guard
-      else if (s[0] === ACE && s.length >= 3) v += 1.4;
-      else if (s.length >= 3) v += 0.6;
-      else if (s[0] === ACE && s.length === 2) v += 0.4;
-    } else if (s[0] === ACE) v += [0, 0.4, 0.35, 0.25, 0.15, 0.1, 0.1][s.length]; // long aces get ruffed
   }
   return v;
 }

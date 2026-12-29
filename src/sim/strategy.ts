@@ -1,17 +1,16 @@
 // Table decisions: what to bid, which trump to call, and the stay / ask / fold negotiation.
 //
-// A Strategy is a flat bag of thresholds on two quantities from evaluate.ts — `handTricks` for the
-// bidder and combined `stops` for the defenders. Every number was tuned by self-play tournaments
+// A Strategy is a flat bag of thresholds on two quantities: `handTricks` for the bidder
+// (evaluate.ts) and the stops the defenders announce, added up (`hear` in talk.ts). Every number was tuned by self-play tournaments
 // (docs/bot-strategy.md records the rounds). A Personality nudges those thresholds and blurs the
 // player's judgement, so a table of bots plays like people rather than like four copies of one bot.
 
 import { NO_TRUMP, TRUMPS, type Card, type Rng } from './cards';
 import type { BidValue } from '../lib/auction';
-import { handTricks, stops } from './evaluate';
+import { handTricks } from './evaluate';
 
 export const LEVELS: readonly BidValue[] = ['4', '5', '6', 'M', 'D'];
 export const BID_POINTS = [4, 5, 6, 7, 14];
-const CLUBS = 0;
 
 export interface Strategy {
   /**
@@ -68,7 +67,10 @@ export interface Personality {
   noTrump: number;
   /** Extra for a 6 over an opponent's 5, just to deny them. */
   spite: number;
-  /** Tricks added to one's own stops (positive = stubborn defender). */
+  /**
+   * Stubbornness (positive) or caution. Half of it is added to the stops when deciding whether to stay,
+   * and a quarter to how generously they read a doubtful stop.
+   */
   defending: number;
   /** How much stronger a hand they will still grant free tricks with. */
   generosity: number;
@@ -150,51 +152,39 @@ export function chooseBid(
   return { level, trump };
 }
 
-/** What a defender announces: their stops to the nearest half ("one on and one long off"). */
-export function announcedStops(hand: Card[], trump: number, p: Personality, rng: Rng): number {
-  const v = stops(hand, trump) + p.defending / 2 + jitter(p.noise, rng);
-  return Math.max(0, Math.round(v * 2) / 2);
-}
+const foldLoses = (level: number, free: number, defenders: Standing): boolean =>
+  wins(defenders.them + BID_POINTS[level], defenders.us + free);
 
-export interface Settlement {
-  play: boolean;
-  /** Free tricks granted on a fold. */
-  free: number;
-  /** What was asked for, whether or not it was granted. */
-  asked: number;
-}
-
-/** Stay, ask or fold. `bidderHolds` is the bidder's valuation of their final hand. */
-export function negotiate(
-  level: number, trump: number, combinedStops: number, bidderHolds: number,
-  defenders: Standing, d: Strategy, b: Strategy,
-): Settlement {
-  const points = BID_POINTS[level];
-  const foldLoses = (free: number) => wins(defenders.them + points, defenders.us + free);
-  const freeWins = (free: number) => wins(defenders.us + free, defenders.them + points);
-  if (trump === CLUBS) return { play: true, free: 0, asked: 0 };
+/**
+ * The defenders' first move. Never called on clubs, which must be played. `lean` is temperament: extra
+ * stops (or fewer) when deciding to stay. It doesn't affect asking, which costs nothing.
+ */
+export function defend(
+  level: number, trump: number, combinedStops: number, score: Standing, s: Strategy, lean = 0,
+): { choice: 'play' | 'fold' } | { choice: 'ask'; tricks: number } {
+  const most = level === 0 ? 2 : level === 1 ? 1 : 0;
   // Folding would hand over the game: play, whatever we hold.
-  if (d.useScore && foldLoses(0) && foldLoses(level === 0 ? 2 : level === 1 ? 1 : 0)) {
-    return { play: true, free: 0, asked: 0 };
-  }
-  const stay = (trump === NO_TRUMP ? d.stayNoTrump : d.stay)[level];
-  if (combinedStops >= stay) return { play: true, free: 0, asked: 0 };
+  if (s.useScore && foldLoses(level, 0, score) && foldLoses(level, most, score)) return { choice: 'play' };
+  if (combinedStops + lean >= (trump === NO_TRUMP ? s.stayNoTrump : s.stay)[level]) return { choice: 'play' };
+  let tricks = 0;
+  if (level === 0) tricks = combinedStops >= s.askTwo ? 2 : combinedStops >= s.askOne ? 1 : 0;
+  if (level === 1) tricks = combinedStops >= s.askOneOnFive ? 1 : 0;
+  if (tricks > 0) return { choice: 'ask', tricks };
+  return { choice: s.useScore && foldLoses(level, 0, score) ? 'play' : 'fold' };
+}
 
-  let asked = 0;
-  if (level === 0) asked = combinedStops >= d.askTwo ? 2 : combinedStops >= d.askOne ? 1 : 0;
-  if (level === 1) asked = combinedStops >= d.askOneOnFive ? 1 : 0;
-  if (asked > 0) {
-    const limit = level === 1 ? b.grantOneOnFive : asked === 2 ? b.grantTwo : b.grantOne;
-    let granted = bidderHolds <= limit;
-    if (b.useScore) {
-      if (freeWins(asked)) granted = false;
-      else if (foldLoses(asked)) granted = true; // points on the board that win the game
-    }
-    if (granted) return { play: false, free: asked, asked };
-    if (combinedStops >= d.stayRefused[level]) return { play: true, free: 0, asked };
+/** Does the bidder give the free tricks? `holds` is their valuation of their final hand. */
+export function grants(level: number, asked: number, holds: number, score: Standing, s: Strategy): boolean {
+  if (s.useScore) {
+    if (wins(score.them + asked, score.us + BID_POINTS[level])) return false; // it would win them the game
+    if (wins(score.us + BID_POINTS[level], score.them + asked)) return true;  // it wins us the game
   }
-  if (d.useScore && foldLoses(0)) return { play: true, free: 0, asked };
-  return { play: false, free: 0, asked };
+  return holds <= (level === 1 ? s.grantOneOnFive : asked === 2 ? s.grantTwo : s.grantOne);
+}
+
+/** Refused: play it out, or fold for nothing? */
+export function playsAfterRefusal(level: number, combinedStops: number, score: Standing, s: Strategy): boolean {
+  return combinedStops >= s.stayRefused[level] || (s.useScore && foldLoses(level, 0, score));
 }
 
 /** Round 0: thresholds as an experienced player might guess them. Kept as the yardstick for TUNED. */
@@ -218,7 +208,7 @@ export const TUNED: Strategy = {
   overPartner: [-0.1, 0], overOpponent: [-0.3, -0.9], noTrumpEdge: 0.6,
   noTrumpSix: 5.5, suicideFive: 3.1, suicideSix: [2.75, 3.5, 3.9, 4.2, 4.4],
   stay: [1.5, 1.5, 1, 1.5, 1],
-  stayNoTrump: [1.5, 1.5, 1, 2, 1.5],
+  stayNoTrump: [1.5, 1.5, 1.5, 2, 1.5],
   askTwo: 1, askOne: 0.5, askOneOnFive: 0.5,
   stayRefused: [1, 1.5],
   grantTwo: 4, grantOne: 4.25, grantOneOnFive: 4.25,

@@ -16,7 +16,7 @@ The card exchange happens **before** negotiation, so the bidder knows their fina
 tricks (confirmed, and now stated in the rules). The written rules leave these open; if your table does it
 differently, tell the bots, because each affects the numbers:
 
-- Defenders announce honest stops, to the nearest half, and decide on the total.
+- Defenders announce honest stops and decide on the total.
 - A granted ask ends the hand. After a refusal, defenders may still play or fold.
 - A tie at 42 or more plays on with normal bidding.
 
@@ -106,22 +106,42 @@ Average gain over passing, in net points (us minus them), as opening bidder with
 
 ### Defending
 
-Count stops, then add your partner's:
+Each defender announces stops the way people do: "one on", "one off", or "long" for a doubtful one, as in "one
+off and one long off" (`talk.ts`). Suits are never named. Bluffing is legal but nobody does it, since it fools
+partner too, so bots are honest.
 
-| Holding | Stops |
-| :-- | --: |
-| Right bower (with left) | 1.55 (2.6) |
-| Left bower, guarded (bare) | 1.4 (0.2) |
-| Trump ace with two more (one more) | 1.4 (0.4) |
-| Any other three trumps | 0.6 |
-| Side ace, alone / 2 / 3 / 4 long | 0.4 / 0.35 / 0.25 / 0.15 |
-| Against no trump: ace / guarded king | 1 / 0.45 |
+| Holding | Announced as | Counts as |
+| :-- | :-- | --: |
+| Right bower, guarded left, ace three deep, king four deep (trump) | one on, always (two for both bowers) | 1.5 |
+| Shorter trump king or queen, ace with one | long on, or nothing | 0.5 |
+| Side ace alone | one off, always | 0.5 |
+| Side ace with one more | one off | 0.5 |
+| Side ace three or four deep, guarded side king | long off | 0.25 |
+| Side king three deep | nothing (long off to a stubborn player) | 0.25 |
+| No trump: ace, up to three deep | one off | 1 |
+| No trump: longer ace, guarded king, king three deep | long off | 0.5 |
+
+**A sure on-suit stop always means play,** at every bid and for every temperament. Net points when one defender
+holds it and partner has nothing in trump:
+
+| Holding | Against 4 (fold: -4) | Against 5 (fold: -5) | Tricks taken against a 5 |
+| :-- | --: | --: | --: |
+| Right bower, alone | -2.0 | -1.6 | 1.2 |
+| Right bower, one more | 0.0 | +1.5 | 1.6 |
+| Left bower, one more | -0.5 | +0.9 | 1.5 |
+| Ace three deep | +0.1 | +1.5 | 1.6 |
+| King four deep | (too rare) | +5.4 | 2.2 |
+| King three deep | -2.1 | -3.7 | 0.9 |
+| Left bower, alone | -4.3 | -7.2 | 0.5 |
+
+Side stops are worth much less, because the bidder ruffs: about 0.36 tricks for a lone ace, 0.30 with one more,
+0.22 three deep and 0.10 four deep. So a lone ace is good enough to ask for a trick, not to stay.
 
 | Against | Play with | Otherwise |
 | :-- | --: | :-- |
 | 4 | 1.5 | 1: ask for two, and play if refused. 0.5: ask for one, fold if refused. |
 | 5 | 1.5 | 0.5 or more: ask for one, fold if refused |
-| 6 | 1 | fold |
+| 6 | 1 (1.5 against no trump) | fold |
 | Moon | 1.5 (2 against no trump) | fold |
 | Double moon | 1 (1.5 against no trump) | fold |
 
@@ -163,6 +183,7 @@ swapped. Each round's win rate is against the round before, so they don't add up
 | 7 | Small tuning steps got stuck, and overfit to honest bidders | Set thresholds from break-even tables | 52% |
 | 8 | No-trump stops overrated; asks carried no threat | Separate no-trump bar; play with 1 stop if refused | 51% |
 | 9 | No-trump moons where a 6 is safer; one flat bar for blocking a game-winning bid | `noTrumpSix`, `suicideFive`, `suicideSix` | 50.7% |
+| 10 | Decimal stops nobody would say aloud; king four deep in trump undervalued | "One on, one long off" table talk; stay on any sure on-suit stop | 50.4% |
 
 The result beats the round 0 guess in **about two games out of three**. Further single changes to the
 thresholds all came out neutral (within 0.3 points) or worse.
@@ -186,16 +207,20 @@ Bill called the first version "a tad aggressive". **The mix is an educated guess
 
 | Table | Hands | 4 / 5 / 6 / moon / double | Folded | Bidders set |
 | :-- | --: | :-- | --: | --: |
-| cautious | 19.3 | 44 / 43 / 9 / 3 / 1 % | 49% | 17% |
-| **mixed** | 20.4 | 33 / 45 / 14 / 5 / 2 % | 40% | 24% |
-| steady | 22.3 | 21 / 49 / 18 / 8 / 3 % | 30% | 30% |
-| bold | 29.6 | 5 / 37 / 32 / 16 / 9 % | 21% | 46% |
+| cautious | 19.5 | 45 / 43 / 9 / 3 / 1 % | 43% | 20% |
+| **mixed** | 20.3 | 33 / 46 / 14 / 5 / 2 % | 38% | 26% |
+| steady | 22.2 | 21 / 49 / 18 / 8 / 3 % | 28% | 31% |
+| bold | 27.8 | 5 / 37 / 32 / 16 / 9 % | 23% | 46% |
 
 ## What it says about the awards
 
 How often someone *earns* each award, at three tables (10,000 games or 4,000 series each).
 
 These use the current award rules: the 2026-12-29 audit (PR 23) plus the additions described below.
+The rates below predate the table-talk change (round 10), which made cautious players defend a little more. Most
+moved by a few points; the largest changes at the mixed table are Punching Bag (36% to 21%), Suit Specialist
+(70% to 62%), Dynamic Duo (61% to 55%), Defensive Fortress (40% to 46%) and Helping Hand (8% to 4%). Three awards
+still show in 98% of games. Run `npm run sim:awards` for current figures.
 
 ### Easy at every table
 

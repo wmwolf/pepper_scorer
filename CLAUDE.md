@@ -61,8 +61,10 @@ to another earned award, so two awards of one kind is normal. Do NOT reintroduce
 ### Bot Simulator (`src/sim/`, QA only — nothing in the app imports it)
 Deals real cards and plays full games/series through the production `GameManager`, to see how often each
 award fires. Strategy, tuning history and award findings are in `docs/bot-strategy.md`.
-- `strategy.ts` (`TUNED` thresholds, bidding, negotiation), `evaluate.ts` (hand value / stops),
-  `cardplay.ts` (tricks), `personalities.ts` (who is at the table), `awardReport.ts` (the report).
+- `hand.ts` is the rules as a step-by-step state machine (`nextDecision` / `act`); `bots.ts` answers its
+  questions. State is plain JSON and holds every hand, so show players only `viewFor(state, seat)`.
+- `strategy.ts` (`TUNED` thresholds, bidding, negotiation), `evaluate.ts` (hand value), `talk.ts` (stops,
+  "one on and one long off"), `cardplay.ts` (tricks), `personalities.ts` (who is at the table), `awardReport.ts` (the report).
 - Changing an award's rule means updating its `METRICS` entry in `awardReport.ts`;
   `sim-award-report.test.ts` fails if they drift.
 - `tests/helpers/randomGames.ts` is the older outcome-sampling generator. It still backs the reachability
