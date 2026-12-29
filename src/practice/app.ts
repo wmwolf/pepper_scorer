@@ -302,8 +302,7 @@ export function startPractice(): void {
   root.addEventListener('change', e => {
     if (!(e.target instanceof HTMLInputElement) || e.target.dataset.do !== 'auto-hints') return;
     setAutoHints(e.target.checked);
-    if (e.target.checked) giveHint(); else screen.hint = null;
-    draw();
+    draw(); // this turn's hint stays, and so does the checkbox, in case that was a slip
   });
 
   /** The setup screen. The game in progress stays saved until the new one is dealt. */

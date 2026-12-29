@@ -367,9 +367,9 @@ function panelHtml(s: Session, screen: Screen): string {
   if (mine) {
     return `${decisionHtml(s, mine, screen)}
       ${screen.notice ? `<p class="pt-hint" role="alert">${esc(screen.notice)}</p>` : ''}
-      ${screen.hint ? `<p class="pt-hint"><strong>Hint:</strong> ${esc(screen.hint.text)}</p>` : ''}
-      <div class="pt-foot">${screen.hint ? '' : '<button type="button" class="pt-link" data-do="hint">Give me a hint</button>'}
-        <label><input type="checkbox" data-do="auto-hints" ${screen.autoHints ? 'checked' : ''}> Hint every turn</label></div>`;
+      ${screen.hint ? `<p class="pt-hint"><strong>Hint:</strong> ${esc(screen.hint.text)}
+        <label><input type="checkbox" data-do="auto-hints" ${screen.autoHints ? 'checked' : ''}> Hint every turn</label></p>`
+    : '<div class="pt-foot"><button type="button" class="pt-link" data-do="hint">Give me a hint</button></div>'}`;
   }
   const call = screen.holding || sittingOut(s) ? '' : lastCall(s);
   if (call || cardsDown(s)) {
