@@ -107,6 +107,11 @@ and every refresh — shows the SAME awards while different games vary. Do NOT r
   keeps a parallel list for amber card styling — keep them in sync. (3) A fold that negotiated
   tricks counts as a SUCCESSFUL defense (matches the award definition). (4) Icons are emoji mapped by
   name in `game.ts`'s `iconMap`.
+- **Award rules (audit 2026-12-29):** settle ties with `pickBest` (seeded from the hands), never by
+  taking the first or alphabetical match, which favored the same seats. Failed *forced* pepper bids
+  don't count toward awards about judgment (`failedChosenBids`). Anything used both to pick a winner
+  and to describe the win belongs in the "Shared Award Logic" helpers. `technicalDefinition` is shown
+  to players as "Criteria", so it must state every minimum the code enforces.
 - Statistics HTML is generated server-side style but executed in the browser.
 - Debug/preview a completed game's award cards: on `/game`, `importGame({players,teams,hands})`
   (console) or set `localStorage.debugGame` — a completed hand-set shows the victory cards; awards

@@ -92,7 +92,7 @@ describe('Overreaching Award Bug Fix', () => {
     expect(awardData.playerStats.Bob.failedBidValues).toEqual([7]); // Failed Moon bid
   });
   
-  it('should only award overreaching to players with 2+ failed bids', () => {
+  it('should only award overreaching to players with 2+ failed bids they chose to make', () => {
     const players = ['Alice', 'Bob', 'Charlie'];
     const hands = [
       '11PHP6', // Alice bids Pepper, fails (gets 0 tricks, needs 4)
@@ -116,13 +116,8 @@ describe('Overreaching Award Bug Fix', () => {
     // Charlie: 1 failed bid, should not qualify  
     expect(awardData.playerStats.Charlie.failedBidValues.length).toBe(1);
     
-    // Deterministically evaluate: only Alice has 2+ failed bids, so she must be
-    // the overreaching winner.
+    // Alice's two failures were forced pepper bids and Charlie has only one, so nobody qualifies.
     const overreachingDef = gameAwards.find(d => d.id === 'overreaching')!;
-    const result = evaluateAward(overreachingDef, awardData);
-
-    // Only Alice should be eligible for overreaching award
-    expect(result).toBeTruthy();
-    expect(result!.winner).toBe('Alice');
+    expect(evaluateAward(overreachingDef, awardData)).toBeNull();
   });
 });

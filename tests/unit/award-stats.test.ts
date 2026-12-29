@@ -123,7 +123,7 @@ describe('Award Statistics Display', () => {
 
     // Bob should win with average of 10.5 points (7 + 14) / 2
     expect(overreachingAward?.winner).toBe('Bob');
-    expect(overreachingAward?.statDetails).toBe('Bob averaged 10.5 points on failed bids');
+    expect(overreachingAward?.statDetails).toBe('Bob averaged 10.5 points on 2 failed bids');
   });
 
   it('should generate correct stat details for any available award', () => {

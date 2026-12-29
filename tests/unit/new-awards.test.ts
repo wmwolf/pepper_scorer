@@ -102,7 +102,7 @@ describe('New Awards System', () => {
   })
 
   describe('No Trump? No Problem Award', () => {
-    it('awards player with 50%+ no-trump bids', () => {
+    it('awards player with 60%+ no-trump bids', () => {
       const hands = [
         '114NP2', // Alice bids 4 no-trump, succeeds
         '214NP1', // Alice bids 4 no-trump, succeeds
@@ -119,11 +119,11 @@ describe('New Awards System', () => {
       expect(noTrumpAward?.winner).toBe('Alice')
     })
 
-    it('requires minimum 4 bids total', () => {
+    it('requires at least 3 no-trump bids', () => {
       const hands = [
         '114NP2', // Alice bids 4 no-trump
         '214NP1', // Alice bids 4 no-trump
-        '314NP0', // Alice bids 4 no-trump (only 3 total - doesn't qualify)
+        // 100% no-trump, but only 2 of them - doesn't qualify
       ]
       
       const awardData = trackAwardData(hands, players, teams, [12, 3], 0)
@@ -134,7 +134,7 @@ describe('New Awards System', () => {
     })
 
     it('includes pepper rounds in calculation', () => {
-      // Alice needs 4+ total bids with 50%+ no-trump
+      // Alice needs 3+ no-trump bids making up 60%+ of her total
       const hands = [
         '114NP0', // Alice pepper round no-trump 
         '224HP1', // Bob pepper round hearts

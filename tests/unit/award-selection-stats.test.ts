@@ -13,7 +13,7 @@ import { describe, it, expect } from 'vitest';
 import {
   gameAwards, seriesAwards, selectGameAwards, selectSeriesAwards, evaluateAward, isDubiousAward,
 } from '@/lib/pepper-awards';
-import { trackAwardData } from '@/lib/statistics-util';
+import { trackAwardData, aggregateSeriesAwardData } from '@/lib/statistics-util';
 import { generateGame, type GameStyle } from '../helpers/randomGames';
 import { seededRng } from '../helpers/seededRng';
 
@@ -129,28 +129,46 @@ describe('Series award selection — every series award is reachable', () => {
   const eligible: Record<string, number> = {};
   const selected: Record<string, number> = {};
   for (const a of seriesAwards) { eligible[a.id] = 0; selected[a.id] = 0; }
-  let seriesCount = 0;
+  const winners: Record<string, string[]> = {};
 
   for (let i = 0; i < SERIES; i++) {
-    const hands: string[] = [];
-    for (let g = 0; g < 3; g++) {
-      const m = generateGame(styles[(i + g) % 3], rand);
-      if (m.isGameComplete()) hands.push(...m.state.hands);
+    // A real best-of-three, aggregated the way production does it.
+    const wins: [number, number] = [0, 0];
+    const games: Array<{ hands: string[]; winner: number; finalScores: [number, number] }> = [];
+    while (Math.max(...wins) < 2) {
+      const m = generateGame(styles[(i + games.length) % 3], rand);
+      const winner = m.getWinner();
+      if (winner === null) continue;
+      wins[winner]++;
+      games.push({ hands: m.state.hands, winner, finalScores: m.getScores() });
     }
-    if (hands.length === 0) continue;
-    seriesCount++;
-    const winner = i % 2;
-    const data = trackAwardData(hands, ['Alice', 'Bob', 'Charlie', 'Dave'], ['Team 1', 'Team 2'], [0, 0], winner);
-    // Simulate a mix of 2-0 sweeps and 2-1 series so cut_to_the_quick is exercised.
-    const swept = i % 3 === 0;
-    data.seriesScore = winner === 0 ? (swept ? [2, 0] : [2, 1]) : (swept ? [0, 2] : [1, 2]);
-    for (const a of seriesAwards) if (evaluateAward(a, data)) eligible[a.id]++;
+    const data = aggregateSeriesAwardData(
+      games, ['Alice', 'Bob', 'Charlie', 'Dave'], ['Team 1', 'Team 2'], wins[0] === 2 ? 0 : 1, wins);
+    for (const a of seriesAwards) {
+      const result = evaluateAward(a, data);
+      if (!result) continue;
+      eligible[a.id]++;
+      if (a.type === 'player') (winners[a.id] ??= []).push(result.winner);
+    }
     for (const id of selectSeriesAwards(data, rand).map(a => a.id)) selected[id]++;
   }
 
   it('makes every series award eligible at least once (no permanently-null awards)', () => {
     const neverEligible = seriesAwards.filter(a => eligible[a.id] === 0).map(a => a.id);
     expect(neverEligible).toEqual([]);
+  });
+
+  it('does not favor a seat or an alphabetically-early name', () => {
+    // Seats are interchangeable in the simulation, so each should win about a quarter of the time.
+    // Taking the first tied player used to give pepper_perfect to Alice 41% and Dave 11% of the time.
+    for (const [id, names] of Object.entries(winners)) {
+      if (names.length < 300) continue;
+      for (const name of ['Alice', 'Bob', 'Charlie', 'Dave']) {
+        const share = names.filter(n => n === name).length / names.length;
+        expect(share, `${id}: ${name}`).toBeGreaterThan(0.17);
+        expect(share, `${id}: ${name}`).toBeLessThan(0.33);
+      }
+    }
   });
 
   it('surfaces every series award at least once (no starved awards)', () => {
