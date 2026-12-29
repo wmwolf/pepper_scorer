@@ -409,6 +409,7 @@ import BaseLayout from '../layouts/BaseLayout.astro';
 <script>
   import { loadGameState, startGameplay } from '../lib/game';
   import { escapeHtml } from '../lib/html';
+  import { getPath } from '../lib/path-utils';
 
   document.addEventListener('DOMContentLoaded', async () => {
     // Check if we have a game ID in the URL
@@ -441,7 +442,7 @@ import BaseLayout from '../layouts/BaseLayout.astro';
         // No cloud game loaded and no local fallback available.
         console.error('Failed to load Firebase game');
         alert('Game not found or you do not have access to it.');
-        window.location.href = '/';
+        window.location.href = getPath('');
         return;
       }
     }
@@ -528,12 +529,23 @@ import BaseLayout from '../layouts/BaseLayout.astro';
       // Load the existing Firebase game (single load for the whole page).
       const firebaseGame = await FirebaseGameManager.loadFirebaseGame(gameId);
 
+      const leaveDeletedGame = () => {
+        FirebaseGameManager.forgetLocalCopy(gameId);
+        alert('This game no longer exists. It may have been deleted.');
+        window.location.href = getPath('');
+      };
+
       if (!firebaseGame) {
+        if (await FirebaseGameManager.isGameDeleted(gameId)) {
+          leaveDeletedGame();
+          return new Promise(() => {}); // leaving the page; don't start the game underneath
+        }
         updateConnectionStatus('error', 'Failed to load game - using local mode');
         return null;
       }
 
       window.firebaseGame = firebaseGame; // Make available globally
+      firebaseGame.setGameDeletedCallback(leaveDeletedGame);
 
       // Set UI update callback: fires whenever a newer state arrives from another device.
       firebaseGame.setUIUpdateCallback(() => {

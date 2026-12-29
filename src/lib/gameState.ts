@@ -459,16 +459,15 @@ export class GameManager implements IGameManager {
     return score1 === 2 || score2 === 2;
   }
 
+  // Seat (1-4) of the next dealer. Use this rather than looking a name up in `players`: two players
+  // can share a name.
+  public getNextDealerSeat(): number {
+    const lastHand = this.state.hands[this.state.hands.length - 1];
+    return lastHand ? getNextDealer(parseInt(lastHand[0] || '1')) : 1;
+  }
+
   public getNextDealer(): string {
-    const currentGame = this.state.hands;
-    if (currentGame.length === 0) return this.state.players[0] || '';
-    
-    const lastHand = currentGame[currentGame.length - 1];
-    if (!lastHand) return this.state.players[0] || '';
-    
-    const currentDealer = parseInt(lastHand[0] || '1');
-    const nextDealer = (currentDealer % 4) + 1;
-    return this.state.players[nextDealer - 1] || '';
+    return this.state.players[this.getNextDealerSeat() - 1] || '';
   }
 
   public completeGame(): void {
@@ -554,13 +553,11 @@ export class GameManager implements IGameManager {
     } = this.state;
 
     const gameNumber = (this.state.gameNumber || 1) + 1;
-    const nextDealer = this.getNextDealer();
-    const nextDealerIndex = this.state.players.indexOf(nextDealer) + 1;
 
     this.state = {
       players,
       teams,
-      hands: [nextDealerIndex.toString()],
+      hands: [String(this.getNextDealerSeat())],
       scores: [0, 0],
       isComplete: false,
       isSeries,

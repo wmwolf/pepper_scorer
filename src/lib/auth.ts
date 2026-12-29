@@ -157,6 +157,7 @@ const syncDirectoryEntry = async (user: PepperUser): Promise<void> => {
     photoURL: user.photoURL,
   };
   await set(ref(database, `directory/${user.uid}`), JSON.parse(JSON.stringify(publicProfile)));
+  directoryCache = null; // so our own change shows up in search
 };
 
 // Create or update user in database. A sign-in reaches here twice — from the sign-in call and from
@@ -276,36 +277,40 @@ const slugifyDisplayName = (name: string): string =>
     .slice(0, 30)
     .replace(/-+$/g, '');
 
+// The whole public directory. Search runs on every typing pause, so a copy is reused for a minute
+// instead of downloading everyone each time.
+const DIRECTORY_CACHE_MS = 60_000;
+let directoryCache: { at: number; profiles: Promise<Record<string, PublicProfile>> } | null = null;
+const loadDirectory = (): Promise<Record<string, PublicProfile>> => {
+  const database = getFirebaseDatabase();
+  if (!database) return Promise.resolve({});
+  if (!directoryCache || Date.now() - directoryCache.at > DIRECTORY_CACHE_MS) {
+    const entry = {
+      at: Date.now(),
+      profiles: get(ref(database, 'directory')).then(snapshot => snapshot.val() || {})
+    };
+    entry.profiles.catch(() => { if (directoryCache === entry) directoryCache = null; });
+    directoryCache = entry;
+  }
+  return directoryCache.profiles;
+};
+
 // Generate unique username
 const generateUniqueUsername = async (baseUsername: string): Promise<string> => {
   const database = getFirebaseDatabase();
   if (!database) throw new Error('Firebase Database not initialized');
 
-  let username = baseUsername;
-  let counter = 1;
+  // Read the public directory (not /users, which is owner-only) once, fresh, and check against that.
+  // The caller is mid-sign-in and therefore authenticated, so the auth-gated read is permitted.
+  const profiles = (await get(ref(database, 'directory'))).val() as Record<string, PublicProfile> | null;
+  const taken = new Set(Object.values(profiles || {}).map(profile => profile.username));
 
-  // Check if username exists and increment counter if needed
-  while (await usernameExists(username)) {
+  let username = baseUsername;
+  for (let counter = 1; taken.has(username); counter++) {
     username = `${baseUsername}${counter}`;
-    counter++;
   }
 
   return username;
-};
-
-// Check if username exists. Reads the public directory (not /users, which is now owner-only). The
-// caller is mid-sign-in and therefore authenticated, so the auth-gated directory read is permitted.
-const usernameExists = async (username: string): Promise<boolean> => {
-  const database = getFirebaseDatabase();
-  if (!database) return false;
-
-  const directoryRef = ref(database, 'directory');
-  const snapshot = await get(directoryRef);
-
-  if (!snapshot.exists()) return false;
-
-  const profiles = snapshot.val() as Record<string, PublicProfile>;
-  return Object.values(profiles).some((profile) => profile.username === username);
 };
 
 // Auth state listener management
@@ -507,16 +512,8 @@ export const searchUsers = async (query: string, limit: number = 5): Promise<Pub
   if (!isFirebaseConfigured() || !query.trim()) return [];
   if (!isAuthenticated()) return [];
 
-  const database = getFirebaseDatabase();
-  if (!database) return [];
-
   try {
-    const directoryRef = ref(database, 'directory');
-    const snapshot = await get(directoryRef);
-
-    if (!snapshot.exists()) return [];
-
-    const profiles = snapshot.val() as Record<string, PublicProfile>;
+    const profiles = await loadDirectory();
     const queryLower = query.toLowerCase().trim();
 
     // Search and rank results

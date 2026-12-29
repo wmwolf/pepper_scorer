@@ -1,5 +1,6 @@
 // src/lib/statistics-util.ts
 import { escapeHtml } from './html';
+import { uniqueNames } from './displayNames';
 import { decodeHand, calculateScore, isPepperRound, isHandComplete } from './gameState';
 
 // Trump suit names
@@ -308,6 +309,10 @@ export function trackAwardData(
   finalScores: [number, number],
   winnerIndex: number | null
 ): AwardTrackingData {
+  // Stats are keyed by name, so players (or teams) sharing one must be told apart first.
+  players = uniqueNames(players);
+  teams = uniqueNames(teams);
+
   // Initialize award tracking data
   const awardData = initializeAwardTracking(players, teams);
   
@@ -662,21 +667,24 @@ export function trackAwardData(
 }
 
 /**
- * Aggregate award data across all completed games in a series plus the current game
+ * Aggregate award data across all completed games in a FINISHED series. completeGame() has already
+ * added the deciding game to `completedGames`, so it must not be passed (and counted) separately.
  * This is essential for series awards to properly calculate statistics across multiple games
  */
 export function aggregateSeriesAwardData(
   completedGames: Array<{hands: string[], winner: number, finalScores: [number, number]}>,
-  currentGameHands: string[],
   players: string[],
   teams: string[],
   seriesWinner: number | null,
   seriesScore?: [number, number]
 ): AwardTrackingData {
+  players = uniqueNames(players);
+  teams = uniqueNames(teams);
+
   // Initialize aggregated award tracking data
   const aggregatedData = initializeAwardTracking(players, teams);
   
-  // Aggregate hands from all completed games plus current game
+  // Aggregate hands from all completed games
   const allHands: string[] = [];
   
   // Add hands from all completed games
@@ -684,37 +692,14 @@ export function aggregateSeriesAwardData(
     allHands.push(...game.hands);
   });
   
-  // Add current game hands
-  allHands.push(...currentGameHands);
-  
   // Store all hands for reference
   aggregatedData.hands = allHands;
   
   // Running series-wide tracking
   const seriesScores: [number, number] = [0, 0];
   
-  // Process each completed game + current game
-  const allGames = [...completedGames];
-  if (currentGameHands.length > 0) {
-    // Add current game data
-    const currentScores = [0, 0] as [number, number];
-    currentGameHands.forEach(hand => {
-      if (isHandComplete(hand) && hand.length >= 2 && hand[1] !== '0') {
-        const [s1, s2] = calculateScore(hand);
-        currentScores[0] += s1;
-        currentScores[1] += s2;
-      }
-    });
-    
-    allGames.push({
-      hands: currentGameHands,
-      winner: seriesWinner || 0, // Use series winner as placeholder for current game
-      finalScores: currentScores
-    });
-  }
-  
   // Process each game
-  allGames.forEach((game) => {
+  completedGames.forEach((game) => {
     const gameStartScores: [number, number] = [...seriesScores];
     
     // Process each hand in this game

@@ -12,6 +12,11 @@ redeploy 2026-07-19 for the host claim). Change them by editing that file and ru
 `firebase deploy --only database`.
 
 - **Game creation** gated to `metadata/createdBy === auth.uid`.
+- **Game deletion** allowed for any seated player or the creator, and removes the game for everyone.
+  `deleteGame` does it as ONE multi-path `update` (game + every player's `userGames`/`invitations`
+  entry + series membership); the rules only let a player clear someone else's entry when the same
+  write deletes the game. Do not split it into separate removes. **Needs a rules deploy after this
+  change merges**; until then deletes are refused and change nothing.
 - **`gameState` / `bidding`** writable by the four seated players **or the current host**
   (`metadata/currentHost`). See the host-role note in `CLAUDE.md`.
 - **`metadata`** immutable except `status` / `lastUpdated` / `seriesId` / `currentHost`. The last is

@@ -71,10 +71,10 @@ const { isVisible } = Astro.props;
             </div>
             <div class="space-y-1">
               <p class="text-sm text-gray-600">
-                ${escapeHtml(gameData.players[i * 2])}
+                ${escapeHtml(gameData.players[i])}
               </p>
               <p class="text-sm text-gray-600">
-                ${escapeHtml(gameData.players[i * 2 + 1])}
+                ${escapeHtml(gameData.players[i + 2])}
               </p>
             </div>
           </div>

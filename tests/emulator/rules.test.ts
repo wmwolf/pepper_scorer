@@ -16,7 +16,7 @@ import {
   assertSucceeds,
   type RulesTestEnvironment,
 } from '@firebase/rules-unit-testing'
-import { ref, set, get } from 'firebase/database'
+import { ref, set, get, update } from 'firebase/database'
 
 let testEnv: RulesTestEnvironment
 
@@ -186,6 +186,36 @@ describe('userGames', () => {
     const outsider = testEnv.authenticatedContext(OUTSIDER).database()
     await assertFails(set(ref(outsider, `userGames/${SEATED}/${GAME_ID}`), true))
     await assertFails(get(ref(outsider, `userGames/${SEATED}`)))
+  })
+})
+
+describe('deleting a game', () => {
+  // What FirebaseGameManager.deleteGame writes: the game plus everyone's references to it.
+  const everything = {
+    [`games/${GAME_ID}`]: null,
+    [`userGames/${CREATOR}/${GAME_ID}`]: null,
+    [`userGames/${SEATED}/${GAME_ID}`]: null,
+    [`invitations/${SEATED}/${GAME_ID}`]: null,
+    [`invitations/${CREATOR}/${GAME_ID}`]: null,
+  }
+  const as = (uid: string) => testEnv.authenticatedContext(uid).database()
+
+  it('is allowed for a seated player and for the creator', async () => {
+    await assertSucceeds(update(ref(as(SEATED)), everything))
+    await testEnv.withSecurityRulesDisabled(ctx => set(ref(ctx.database(), `games/${GAME_ID}`), seedGame()))
+    await assertSucceeds(update(ref(as(CREATOR)), everything))
+  })
+
+  it('is refused for an outsider, including a watcher', async () => {
+    await assertFails(update(ref(as(OUTSIDER)), everything))
+    await assertFails(set(ref(as(OUTSIDER), `games/${GAME_ID}`), null))
+  })
+
+  it('does not let a player overwrite the game, or clear others\' entries while keeping the game', async () => {
+    await assertFails(set(ref(as(SEATED), `games/${GAME_ID}`), seedGame()))
+    await assertFails(set(ref(as(SEATED), `games/${GAME_ID}/players`), null))
+    await assertFails(set(ref(as(SEATED), `userGames/${CREATOR}/${GAME_ID}`), null))
+    await assertFails(set(ref(as(SEATED), `invitations/${CREATOR}/${GAME_ID}`), null))
   })
 })
 
