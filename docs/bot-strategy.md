@@ -298,6 +298,18 @@ The solver behind the hints sees every hand face up, so it doesn't value luring.
 gains about 5 points in the spots where they differ from two trumps (12 if two or more trumps beat ours) and ties from
 three. With only one trick to spare and two trumps the solver is better, so it decides (`leadWithoutWinner` in `hints.ts`).
 
+**Once trumps are drawn, run them before leading a loser.** The defenders have to throw cards away, and may throw the one
+that beats it. Tricks taken from there, by leading the loser right away or after running trumps:
+
+| Holding | Right away | After 1 | After 2 | After 3 | After 4 |
+| :-- | --: | --: | --: | --: | --: |
+| 4 trumps, 1 loser | 5.15 | 5.16 | 5.17 | 5.23 | **5.44** |
+| 2 trumps, 1 loser | 5.06 | 5.11 | **5.29** | | |
+| 3 trumps, 2 losers | 4.52 | 4.64 | **4.84** | 4.31 | |
+| 2 trumps, 2 losers | 4.71 | **4.87** | 4.47 | | |
+
+So run them all with one loser, and keep one back with more. It mostly turns 5 tricks into a sweep.
+
 Two ideas failed. Raising partner's 5 on general principle lost badly. A bonus for calling clubs when
 strong made no difference, because the hand's own value already picks the right moments.
 

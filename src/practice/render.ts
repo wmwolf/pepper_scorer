@@ -28,7 +28,7 @@ export interface Screen {
   notice: string | null;
   awards: Award[] | null;
   confirmingNew: boolean;
-  /** A bot has just bid or called trump, and I'm next: a moment to take it in. */
+  /** A bot has just called trump, or bid with my turn next: a moment to take it in. */
   settling: boolean;
   /** I looked at my cards before my turn to bid. */
   peeked: boolean;
@@ -198,8 +198,7 @@ function waiting(s: Session, d: Decision): string {
   switch (d.kind) {
     case 'bid': return `${who} is thinking about a bid.`;
     case 'trump': return `${who} is choosing trump.`;
-    case 'pass': return `${who} is choosing a card to pass.`;
-    case 'discard': return `${who} is choosing a card to give up.`;
+    case 'pass': case 'discard': return `${nameOf(s, h.bidder)} and ${nameOf(s, partnerOf(h.bidder))} are swapping cards.`;
     case 'talk': return `${who} is counting stops.`;
     case 'defend': case 'refused': return `${who} is deciding whether to play.`;
     case 'grant': return `${who} is thinking it over.`;
@@ -343,7 +342,7 @@ function panelHtml(s: Session, screen: Screen): string {
   }
   const call = screen.holding || sittingOut(s) ? '' : lastCall(s);
   if (call || cardsDown(s)) {
-    const next = screen.settling ? 'You\'re next.' : waiting(s, d!);
+    const next = screen.settling && d!.seat === s.me ? 'You\'re next.' : waiting(s, d!);
     const peek = cardsDown(s) && !screen.peeked ? '<p class="pt-sub mt-1">Your cards turn over when you need them. Tap them to look now.</p>' : '';
     return `<p class="pt-ask">${call || next}</p>${call ? `<p class="pt-sub">${next}</p>` : ''}${peek}`;
   }

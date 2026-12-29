@@ -238,6 +238,13 @@ function cardReason(card: Card, legal: Card[], view: SeatView): string {
   const triedOut = 'It took the most tricks when I tried out the ways the hidden cards could fall.';
 
   if (view.trick.length === 0) {
+    // Running trumps after they're drawn: the point is what the defenders have to throw away.
+    const drawn = !trumpsOut || (pv.voids[1][trump] && pv.voids[2][trump]);
+    const loser = pv.hand.some(c => SUIT_OF[trump][c] !== trump
+      && pv.seen.some((seen, x) => seen === 0 && SUIT_OF[trump][x] === SUIT_OF[trump][c] && POWER[trump][x] > POWER[trump][c]));
+    if (isTrump && trump !== NO_TRUMP && pv.me === 0 && drawn && loser) {
+      return `${play} The defenders are out of trump, so it can't lose. They have to throw cards away, and may let go of one that beats your side cards.`;
+    }
     if (isTrump && isTop) {
       return `${play} Nobody can beat it${pv.me === 0 && trumpsOut ? ', and it pulls trumps out of the other hands' : ''}.`;
     }
