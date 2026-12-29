@@ -1350,7 +1350,26 @@ function rebuildScoreLog(gameManager: GameManager, reverseHistory: boolean) {
     }
 }
 
+// The award and statistics code, split out of the main bundle. Fetched when a game starts rather than
+// when it ends: each deploy replaces these files, so a page opened before a deploy could no longer get
+// them at the final hand, and lost its awards. A failed load is not kept, so the next call retries.
+const importVictoryModules = () => Promise.all([
+    import('../lib/statistics-util.ts'),
+    import('../lib/pepper-awards.ts'),
+    import('../lib/awardRng.ts')
+]);
+let victoryModules: ReturnType<typeof importVictoryModules> | null = null;
+function loadVictoryModules() {
+    victoryModules ??= importVictoryModules().catch(err => {
+        victoryModules = null;
+        throw err;
+    });
+    return victoryModules;
+}
+
 export function startGameplay(gameData: Record<string, unknown>) {
+    loadVictoryModules().catch(() => { /* retried when the game ends */ });
+
     // Use FirebaseGameManager if this is a Firebase game, otherwise use regular GameManager
     let gameManager: GameManager;
 
@@ -1856,11 +1875,7 @@ function createConfettiEffect() {
     victoryCelebrationPending = true;
 
     // Now we'll use our award system to find and render awards
-    Promise.all([
-      import('../lib/statistics-util.ts'),
-      import('../lib/pepper-awards.ts'),
-      import('../lib/awardRng.ts')
-    ]).then(async ([statsModule, awardsModule, rngModule]) => {
+    loadVictoryModules().then(async ([statsModule, awardsModule, rngModule]) => {
       try {
         
         // Generate award data - explicitly access properties to avoid namespace issues
@@ -1907,9 +1922,6 @@ function createConfettiEffect() {
         
         // Create victory celebration with awards
         createVictoryCelebration(gameManager, winnerIndex, gameAwards, seriesAwards);
-        
-        // Trigger confetti effect
-        createConfettiEffect();
       } catch (err) {
         console.error('Error generating awards:', err);
         // If there's an error with award generation, just create a basic victory celebration
@@ -1921,6 +1933,8 @@ function createConfettiEffect() {
       createVictoryCelebration(gameManager, winnerIndex);
     }).finally(() => {
       victoryCelebrationPending = false;
+      // A win gets confetti even if the awards couldn't be shown.
+      createConfettiEffect();
     });
   }
   
@@ -2098,8 +2112,8 @@ function createConfettiEffect() {
         // Always regenerate statistics when the button is clicked
         try {
           // Dynamically import the statistics utility
-          import('../lib/statistics-util.ts')
-            .then(statsModule => {
+          loadVictoryModules()
+            .then(([statsModule]) => {
               // Ensure we have a valid winnerIndex
               const safeWinnerIndex = gameManager.getWinner() || 0;
               
