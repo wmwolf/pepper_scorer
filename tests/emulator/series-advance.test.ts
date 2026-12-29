@@ -9,7 +9,7 @@
 //
 // Runs via `npm run test:emulator`. Requires a real Java runtime.
 
-import { beforeAll, afterEach, describe, it, expect } from 'vitest'
+import { beforeAll, afterEach, describe, it, expect, vi } from 'vitest'
 import { signOut } from 'firebase/auth'
 import { createUserWithEmailAndPassword, signInWithEmailAndPassword } from 'firebase/auth'
 import { ref, get } from 'firebase/database'
@@ -115,6 +115,42 @@ describe('series advance (Make it a Series → Next Game)', () => {
     const newMeta = (await get(ref(getFirebaseDatabase()!, `games/${newId}/metadata`))).val() as { status: string; seriesId: string }
     expect(newMeta.status).toBe('active')
     expect(newMeta.seriesId).toBe(seriesId)
+  })
+
+  it('carries the host over to the new game', async () => {
+    const { gm } = await completedGame()
+    await gm.convertToSeries()
+    await gm.advanceSeriesAndNavigate().catch(() => {})
+    const newId = (await seriesNode(gm.getSeriesId()!))!.currentGameId
+    const host = (await get(ref(getFirebaseDatabase()!, `games/${newId}/metadata/currentHost`))).val()
+    expect(host).toBe(getCurrentUser()!.uid)
+  })
+
+  it('a double-click creates only one new game', async () => {
+    const { gm } = await completedGame()
+    await gm.convertToSeries()
+    await Promise.all([
+      gm.advanceSeriesAndNavigate().catch(() => {}),
+      gm.advanceSeriesAndNavigate().catch(() => {}),
+    ])
+    expect((await seriesNode(gm.getSeriesId()!))!.gameIds).toHaveLength(2)
+  })
+
+  it('falls back to a synced next game on the same node when creating a new one fails', async () => {
+    const { gm, gameId } = await completedGame()
+    await gm.convertToSeries()
+    // Make the new game's payload unwritable: RTDB rejects `undefined`, after the local advance.
+    const base = Object.getPrototypeOf(FirebaseGameManager.prototype) as { startNextGame: () => void }
+    const original = base.startNextGame
+    const spy = vi.spyOn(base, 'startNextGame').mockImplementationOnce(function (this: FirebaseGameManager) {
+      original.call(this)
+      ;(this.state as unknown as Record<string, unknown>).bad = undefined
+    })
+    await gm.advanceSeriesAndNavigate().catch(() => {})
+    spy.mockRestore()
+
+    const state = (await get(ref(getFirebaseDatabase()!, `games/${gameId}/gameState`))).val() as { gameNumber: number; isComplete: boolean }
+    expect(state).toMatchObject({ gameNumber: 2, isComplete: false }) // not the completed game again
   })
 })
 

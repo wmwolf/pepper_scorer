@@ -1785,7 +1785,8 @@ export class FirebaseGameManager extends GameManager {
     }, 20000);
   }
 
-  // Override convertToSeries to create Firebase series
+  // Override convertToSeries to create Firebase series. Resolves only once the converted state has
+  // synced, so a following advance starts from a settled version.
   override convertToSeries(): Promise<void> {
     // Create Firebase series if we don't have one
     if (!this.seriesId) {
@@ -1794,22 +1795,21 @@ export class FirebaseGameManager extends GameManager {
           console.log('Firebase series ready:', seriesId);
           // Only call super.convertToSeries() and sync after Firebase series is ready
           super.convertToSeries();
-          this.syncToFirebase();
+          return this.syncToFirebase();
         } else {
           // Fallback to local series if Firebase fails
           super.convertToSeries();
-          this.syncToFirebase();
+          return this.syncToFirebase();
         }
       }).catch(error => {
         console.error('Error creating Firebase series, falling back to local:', error);
         super.convertToSeries();
-        this.syncToFirebase();
+        return this.syncToFirebase();
       });
     } else {
       // Series already exists, just convert locally
       super.convertToSeries();
-      this.syncToFirebase();
-      return Promise.resolve();
+      return this.syncToFirebase();
     }
   }
 
@@ -1825,7 +1825,16 @@ export class FirebaseGameManager extends GameManager {
   // Awaitable series advance: create the next game (or fall back to the same node) and navigate to
   // it. Shared by the normal Next Game flow and the host force-advance failsafe. Resolves once
   // navigation has been initiated (or the local fallback synced).
-  public async advanceSeriesAndNavigate(): Promise<void> {
+  // Repeat calls while one is in flight (a double-click) share it rather than spawning extra games.
+  private seriesAdvanceInFlight: Promise<void> | null = null;
+  public advanceSeriesAndNavigate(): Promise<void> {
+    this.seriesAdvanceInFlight ??= this.performSeriesAdvance().finally(() => {
+      this.seriesAdvanceInFlight = null;
+    });
+    return this.seriesAdvanceInFlight;
+  }
+
+  private async performSeriesAdvance(): Promise<void> {
     if (!this.state.isSeries || !this.seriesId) {
       // Fallback path: the new game re-uses the current game node, so carry the sync version
       // forward (super.startNextGame() rebuilds state without a version; without this the
@@ -1887,6 +1896,7 @@ export class FirebaseGameManager extends GameManager {
     const currentUser = getCurrentUser();
     if (!database || !currentUser) return '';
 
+    const completedState = this.state;
     try {
       // Get the original game data to preserve player authentication info
       const originalGameRef = ref(database, `games/${this.gameId}`);
@@ -1914,7 +1924,12 @@ export class FirebaseGameManager extends GameManager {
           createdBy: currentUser.uid,
           createdAt: Date.now(),
           status: 'active',
-          seriesId: this.seriesId
+          seriesId: this.seriesId,
+          // Carry the host over: an unseated host (one laptop scoring for the table) has no write
+          // access to the new game without it. Omitted when hostless — RTDB rejects undefined.
+          ...(originalGameData.metadata.currentHost
+            ? { currentHost: originalGameData.metadata.currentHost }
+            : {})
         },
         // Preserve original player authentication info
         players: originalGameData.players,
@@ -1975,6 +1990,9 @@ export class FirebaseGameManager extends GameManager {
       return newGameId;
     } catch (error) {
       console.error('Error creating next game in series:', error);
+      // Undo the local advance so the caller's same-node fallback sees a completed game and
+      // actually advances + syncs it, instead of reloading straight back to the victory screen.
+      if (!this.isGameComplete()) this.state = completedState;
       return '';
     }
   }

@@ -1106,13 +1106,16 @@ function renderSeriesAdvanceCountdown(gameManager: GameManager) {
     }
 
     const remaining = Math.max(0, Math.ceil((pending.ts + SERIES_ADVANCE_MS - Date.now()) / 1000));
+    // The overlay covers the page, so while it is up the banner has to live inside it.
+    const overlayActions = document.getElementById('victory-actions');
     const host = document.getElementById('end-game-controls');
     let banner = existing;
-    if (!banner && host) {
+    if (!banner && (overlayActions || host)) {
         banner = document.createElement('div');
         banner.id = 'series-advance-banner';
         banner.className = 'mb-4 p-3 rounded-lg border border-amber-200 bg-amber-50 text-amber-900 flex items-center justify-between gap-3';
-        host.prepend(banner);
+        if (overlayActions) overlayActions.before(banner);
+        else host?.prepend(banner);
     }
     if (banner) {
         banner.innerHTML = `
@@ -1140,6 +1143,30 @@ async function handleSeriesAdvance(gameManager: GameManager, performAdvance: () 
     seriesAdvanceAction = performAdvance;
     await mp?.requestSeriesAdvance?.();
     renderSeriesAdvanceCountdown(gameManager);
+}
+
+// The two forward actions, shared by BOTH sets of victory buttons (the full-screen overlay and the
+// post-victory pane behind it) so they can't drift apart.
+// For a Firebase game, startNextGame() OWNS navigation to the new game node: the caller must NOT
+// also reload, or the reload beats the navigation and bounces the table back to the completed
+// game's victory screen. Only a LOCAL game mutates in place and needs a persist + reload.
+function advanceToNextGame(gameManager: GameManager) {
+    const isFirebase = asMultiplayer(gameManager) !== null;
+    gameManager.startNextGame();
+    if (!isFirebase) {
+        localStorage.setItem('currentGame', gameManager.toJSON());
+        window.location.reload();
+    }
+}
+
+async function advanceToSeries(gameManager: GameManager) {
+    try {
+        await gameManager.convertToSeries();
+        advanceToNextGame(gameManager);
+    } catch (error) {
+        console.error('Error creating series:', error);
+        if (asMultiplayer(gameManager) === null) window.location.reload();
+    }
 }
 
 // After a game-state advance, bring the decision area (prompt + controls) into view so a phone
@@ -1695,6 +1722,10 @@ function createConfettiEffect() {
   
   // Function to create and display the victory celebration
   // This creates dynamic HTML content at runtime since Astro components can't be used here
+  // The overlay is built only after the award modules load. updateUI can run several times in that
+  // window (each Firebase listener fires on load), so without this guard overlays stack up with
+  // duplicate button ids and the visible, topmost one never gets its click handlers.
+  let victoryCelebrationPending = false;
   function showVictoryCelebration(gameManager: GameManager) {
     // Hide all current controls
     hideAllControls();
@@ -1784,37 +1815,12 @@ function createConfettiEffect() {
       // Add event listeners to the post-victory buttons. The forward-advance actions are gated by
       // the series-advance policy (host-only when a host is present; a ~5s cancelable countdown when
       // hostless) — see handleSeriesAdvance. "New Game" (leaving the game) is not gated.
-      // NOTE (2026-07-21 fix): for a Firebase game, startNextGame() OWNS navigation to the new game
-      // node. The caller must NOT also reload — doing so raced the navigation and bounced the table
-      // back to the completed game every time ("Make it a Series did nothing but loop"). Only a
-      // LOCAL game mutates state in place and needs the caller to persist + reload.
-      const makeSeriesAdvance = () => {
-        const isFirebase = asMultiplayer(gameManager) !== null;
-        Promise.resolve(gameManager.convertToSeries()).then(() => {
-          gameManager.startNextGame();
-          if (!isFirebase) {
-            localStorage.setItem('currentGame', gameManager.toJSON());
-            window.location.reload();
-          }
-        }).catch(error => {
-          console.error('Error creating series:', error);
-          if (!isFirebase) window.location.reload();
-        });
-      };
       document.getElementById('post-victory-series-btn')?.addEventListener('click', () => {
-        void handleSeriesAdvance(gameManager, makeSeriesAdvance);
+        void handleSeriesAdvance(gameManager, () => void advanceToSeries(gameManager));
       });
 
-      const nextGameAdvance = () => {
-        const isFirebase = asMultiplayer(gameManager) !== null;
-        gameManager.startNextGame(); // Firebase: navigates itself; local: mutates in place
-        if (!isFirebase) {
-          localStorage.setItem('currentGame', gameManager.toJSON());
-          window.location.reload();
-        }
-      };
       document.getElementById('post-victory-new-series-btn')?.addEventListener('click', () => {
-        void handleSeriesAdvance(gameManager, nextGameAdvance);
+        void handleSeriesAdvance(gameManager, () => advanceToNextGame(gameManager));
       });
 
       const startNewSeries = () => {
@@ -1849,6 +1855,9 @@ function createConfettiEffect() {
       });
     }
     
+    if (victoryCelebrationPending) return;
+    victoryCelebrationPending = true;
+
     // Now we'll use our award system to find and render awards
     Promise.all([
       import('../lib/statistics-util.ts'),
@@ -1914,6 +1923,8 @@ function createConfettiEffect() {
       console.error('Error loading modules:', err);
       // If there's an error loading modules, just create a basic victory celebration
       createVictoryCelebration(gameManager, winnerIndex);
+    }).finally(() => {
+      victoryCelebrationPending = false;
     });
   }
   
@@ -2001,7 +2012,7 @@ function createConfettiEffect() {
         
         ${seriesAwardsHTML}
         
-        <div class="flex flex-col sm:flex-row justify-center gap-4 mb-8">
+        <div id="victory-actions" class="flex flex-col sm:flex-row justify-center gap-4 mb-8">
           <button 
             id="edit-last-tricks-btn"
             class="px-6 py-3 bg-amber-600 text-white rounded-lg hover:bg-amber-700 transition-colors"
@@ -2177,25 +2188,13 @@ function createConfettiEffect() {
       }
     });
     
-    document.getElementById('victory-series-btn')?.addEventListener('click', async () => {
-      try {
-        // Properly await series conversion for Firebase games
-        await Promise.resolve(gameManager.convertToSeries());
-        gameManager.startNextGame();
-        localStorage.setItem('currentGame', gameManager.toJSON());
-        window.location.reload();
-      } catch (error) {
-        console.error('Error creating series:', error);
-        // Fallback: just reload to show any partial progress
-        window.location.reload();
-      }
+    document.getElementById('victory-series-btn')?.addEventListener('click', () => {
+      void handleSeriesAdvance(gameManager, () => void advanceToSeries(gameManager));
     });
     
     document.getElementById('victory-new-series-btn')?.addEventListener('click', () => {
       // In series mode, this is "Next Game"
-      gameManager.startNextGame();
-      localStorage.setItem('currentGame', gameManager.toJSON());
-      window.location.reload();
+      void handleSeriesAdvance(gameManager, () => advanceToNextGame(gameManager));
     });
     
     document.getElementById('victory-start-new-series-btn')?.addEventListener('click', () => {
