@@ -38,6 +38,8 @@ export interface Session {
   log: HandLog | null;
   /** The hand before this one. */
   before: HandLog | null;
+  /** Tricks each seat has won in the finished hands. Null in a game that began before these were counted. */
+  tricks: number[] | null;
 }
 
 /** `choices`: my partner, then the opponents on my left and right. */
@@ -53,7 +55,7 @@ export function newSession(rng: Rng = Math.random, choices: Choices = DEFAULT_CH
   const hand = dealHand(game, me, rng);
   return {
     version: VERSION, me, game, bots, moods: moodsFor(bots, rng), hand, plans: {},
-    log: newLog(hand, game.getScores()), before: null,
+    log: newLog(hand, game.getScores()), before: null, tricks: [0, 0, 0, 0],
   };
 }
 
@@ -85,7 +87,9 @@ const botAt = (s: Session, seat: number, rng: Rng) => makeBot(s.bots[seat - 1]!,
 export function submit(s: Session, action: Action): void {
   act(s.hand, action);
   s.log?.actions.push(action);
-  if (!nextDecision(s.hand)) enterHand(s.game, handCode(s.hand));
+  if (nextDecision(s.hand)) return;
+  enterHand(s.game, handCode(s.hand));
+  for (const t of s.tricks ? s.hand.tricks : []) s.tricks![t.winner - 1]++;
 }
 
 /** Let the bot whose turn it is move. */
@@ -175,6 +179,7 @@ export function restore(json: string | null): Session | null {
     const raw = JSON.parse(json);
     // Version 2 was the same without the logs.
     if (raw?.version === 2) Object.assign(raw, { version: VERSION, log: null, before: null });
+    if (!Array.isArray(raw?.tricks) || raw.tricks.length !== 4 || !raw.tricks.every(Number.isInteger)) Object.assign(raw ?? {}, { tricks: null });
     if (raw?.version !== VERSION || ![1, 2, 3, 4].includes(raw.me)) return null;
     const s: Session = { ...raw, game: GameManager.fromJSON(JSON.stringify(raw.game)) };
     nextDecision(s.hand);

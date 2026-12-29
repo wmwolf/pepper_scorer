@@ -210,7 +210,19 @@ html.dark .pt-pop textarea { background: #1f2937; color: #e5e7eb; }
 .pt-talk button.some { border-color: #2563eb; background: #dbeafe; }
 .pt-talk button.some b { color: #1d4ed8; }
 
-.pt-awards { display: grid; gap: 1rem; grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr)); }
+/* The end of the game: the scorer's celebration, or something wetter */
+.pt-end { width: 100vw; height: 100dvh; max-width: none; max-height: none; margin: 0; padding: 1.5rem 1rem 3rem; overflow-y: auto; border: 0; background: rgb(17 24 39 / .95); color: #fff; }
+.pt-end.lost { background: linear-gradient(rgb(15 23 42 / .97), rgb(30 41 59 / .96)); }
+.pt-end::backdrop { background: none; }
+.pt-end[open] { animation: pt-fade .4s ease-out; }
+.pt-end > div { max-width: 60rem; margin: 0 auto; }
+.pt-sad { position: relative; display: inline-block; height: 5.5rem; font-size: 3.5rem; line-height: 1; }
+.pt-sad i { position: absolute; left: 50%; top: 2.4rem; margin-left: -.5em; font-style: normal; font-size: 2.6rem; filter: saturate(.45) brightness(.8); rotate: 75deg; transform-origin: 50% 80%; animation: pt-wilt 2.4s ease-in; }
+@keyframes pt-wilt { from { rotate: -20deg; filter: none; } 30% { rotate: -20deg; } }
+.pt-people { width: 100%; font-variant-numeric: tabular-nums; }
+.pt-people :is(th, td) { padding: .5rem .25rem; text-align: center; }
+.pt-people :is(th, td):first-child { padding-left: 0; text-align: left; }
+.pt-people tr + tr { border-top: 1px solid #8883; }
 
 /* Dark mode. Playing cards stay white, like real ones. */
 html.dark :is(.pt-bar, .pt-panel) { background: #1f2937; color: #e5e7eb; }
@@ -235,10 +247,9 @@ html.dark .pt-talk button { color: #f3f4f6; border-color: #6b7280; }
 html.dark .pt-talk button.some { background: #1e3a5f; border-color: #60a5fa; }
 html.dark .pt-talk button.some b { color: #93c5fd; }
 
-/* Phones held upright: one column, with the awards after the result. */
+/* Phones held upright: one column, with the history last. */
 @media (max-width: 899px) and (min-height: 501px), (max-width: 899px) and (orientation: portrait) {
   :is(.pt-main, .pt-side) { display: contents; }
-  .pt-awards { order: 1; }
   .pt-history { order: 2; }
 }
 /* Wide screens: the scorer's width and columns, with the history on the right. On a short screen the cards
@@ -268,11 +279,11 @@ html.dark .pt-talk button.some b { color: #93c5fd; }
   :is(.pt-main, .pt-side) { display: contents; }
   :is(.pt-table, .pt-hand) { grid-column: 1; }
   .pt-panel { grid-area: 1 / 2 / span 2; }
-  .pt-play > div > :is(.pt-awards, .pt-history) { grid-column: 1 / -1; }
+  .pt-play > div > .pt-history { grid-column: 1 / -1; }
   .pt-hand { padding-top: .3rem; }
   :is(.pt-score, .pt-now) { display: flex; flex-direction: row; align-items: baseline; gap: .5rem; }
   .pt-score.them { justify-content: flex-end; }
   .pt-score b { font-size: 1.125rem; }
 }
 @media (max-width: 380px) { .pt-bar { padding-inline: .5rem; } .pt-score h2 { font-size: .75rem; } .pt-status { font-size: .8rem; } .pt-more + .pt-steps { padding-inline-start: 0; } }
-@media (prefers-reduced-motion: reduce) { .pt * { animation: none !important; transition: none !important; } }
+@media (prefers-reduced-motion: reduce) { :is(.pt, .pt-end) *, .pt-end { animation: none !important; transition: none !important; } }

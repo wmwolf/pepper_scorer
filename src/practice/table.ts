@@ -80,12 +80,11 @@ export function makeBot(p: Player, mood: StyleName, rng: Rng): Bot {
   return { strategy: skill.strategy, personality: { ...traits, noise: skill.noise, bidding: traits.bidding + skill.bidding }, cards: skill.cards(rng) };
 }
 
+/** "cautious expert" */
+export const traitsOf = (p: Player): string => `${STYLES[p.style].about} ${p.skill}`;
+
 /** "a cautious expert" */
-export function describePlayer(p: Player): string {
-  const about = STYLES[p.style].about;
-  const noun = p.skill === 'regular' ? 'regular' : p.skill;
-  return `${/^[aeiou]/.test(about) ? 'an' : 'a'} ${about} ${noun}`;
-}
+export const describePlayer = (p: Player): string => `${/^[aeiou]/.test(traitsOf(p)) ? 'an' : 'a'} ${traitsOf(p)}`;
 
 export const isPlayer = (p: unknown): p is Player => {
   const q = p as Player | null;
