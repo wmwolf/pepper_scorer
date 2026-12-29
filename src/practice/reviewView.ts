@@ -1,4 +1,4 @@
-// The review of a finished hand, as HTML: a summary of my choices, then the hand step by step with every card showing.
+// The review of a finished hand, as HTML: a summary of my choices and what the bots got wrong, then the hand step by step with every card showing.
 
 import { say } from '../sim/talk';
 import type { Card } from '../sim/cards';
@@ -17,6 +17,9 @@ export interface Review {
   /** My choices so far judged, and how many there are. */
   items: Judged[];
   total: number;
+  /** The bots' choices, judged after mine. */
+  bots: Judged[];
+  botsTotal: number;
   /** Tricks for the defenders with every card showing. */
   perfect: number | null;
 }
@@ -40,9 +43,27 @@ const percent = (p: number): string => `${Math.round(100 * p)}%`;
 const costly = (j: Judged): boolean => j.verdict === 'slip' || j.verdict === 'mistake';
 const cost = (j: Judged): number => (j.chance ? j.chance.best - j.chance.mine : 0);
 
-/** The one choice worth pointing out unasked. Never one a hint suggested. */
+const pointsMore = (j: Judged): string => {
+  const n = Math.max(1, Math.round(j.points ?? 0));
+  return `${n} more point${n > 1 ? 's' : ''}`;
+};
+
+/** The one choice worth pointing out unasked. Never one a hint suggested, and never a bot's. */
 export const worstMistake = (r: Review): Judged | null => r.items
   .filter(j => j.verdict === 'mistake' && !j.followedHint && cost(j) >= MISTAKE).sort((a, b) => cost(b) - cost(a))[0] ?? null;
+
+/** What to make of a bot's choice. The hint speaks to whoever is choosing, so it's quoted: its "you" is the bot. */
+export function botVerdictText(j: Judged, name: string): string {
+  const advice = `"${j.why}"`;
+  if (j.verdict === 'same') return `A hint would have said the same: ${advice}`;
+  if (j.verdict === 'note') return `A hint would have said: ${advice}`;
+  if (j.verdict === 'fine') {
+    return cost(j) < -0.03 ? `This looks better than what a hint would have said: ${advice}` : `It makes little difference, but a hint would have said: ${advice}`;
+  }
+  const chances = percent(j.chance!.mine) === percent(j.chance!.best) ? `that was worth about ${pointsMore(j)} than this`
+    : `${name}'s team won the game ${percent(j.chance!.best)} of the time that way and ${percent(j.chance!.mine)} this way`;
+  return `A hint would have said: ${advice} Played out many times, using only what ${name} could see, ${chances}.`;
+}
 
 /** What to make of one of my choices. */
 export function verdictText(j: Judged): string {
@@ -54,7 +75,7 @@ export function verdictText(j: Judged): string {
   }
   const made = j.made ? ` ${label(j.mine, null)} was made ${percent(j.made.mine)} of the time, and ${lower(label(j.best, null))} ${percent(j.made.best)}.` : '';
   const chances = percent(j.chance!.mine) === percent(j.chance!.best)
-    ? `this was worth about ${Math.max(1, Math.round(j.points ?? 0))} more point${Math.round(j.points ?? 0) > 1 ? 's' : ''} than your choice`
+    ? `this was worth about ${pointsMore(j)} than your choice`
     : `your choice won the game ${percent(j.chance!.mine)} of the time and this one ${percent(j.chance!.best)}`;
   return `${j.followedHint ? 'A hint suggested this, but looking again there was something better. ' : ''}Better: ${j.why} `
     + `Played out many times, using only what you could see, ${chances}.${made}`;
@@ -87,7 +108,10 @@ function summary(s: Session, log: HandLog, r: Review, more: string): string {
   const trump = s.hand.trump;
   const waiting = r.items.length < r.total;
   const row = (j: Judged) => `<button type="button" class="pt-choice ${j.verdict}" data-do="step" data-arg="${j.at + 1}">
-    <b aria-label="${MEANS[j.verdict]}">${MARK[j.verdict]}</b><span>${esc(label(j.mine, trump))}</span></button>`;
+    <b aria-label="${MEANS[j.verdict]}">${MARK[j.verdict]}</b><span>${j.seat === s.me ? esc(label(j.mine, trump)) : `${nameOf(s, j.seat)} ${esc(lower(label(j.mine, trump)))}`}</span></button>`;
+  const botsBad = r.bots.filter(costly).sort((a, b) => cost(b) - cost(a));
+  const bots = waiting || r.botsTotal === 0 ? '' : `<p class="pt-ask mt-2">${r.bots.length < r.botsTotal ? 'Looking over the bots’ choices…' : botsBad.length ? 'What the bots got wrong' : 'The bots made no mistakes that I can see'}</p>
+      ${botsBad.map(j => `${row(j)}<p class="pt-why">${esc(botVerdictText(j, s.game.state.players[j.seat - 1]))}</p>`).join('')}`;
   const bad = r.items.filter(costly).sort((a, b) => cost(b) - cost(a));
   const rest = r.items.filter(j => !costly(j));
   const o = outcome(s);
@@ -101,6 +125,7 @@ function summary(s: Session, log: HandLog, r: Review, more: string): string {
       ${lucky ? `<p class="pt-sub">${lucky}</p>` : ''}
       ${bad.map(j => `${row(j)}<p class="pt-why">${esc(verdictText(j))}</p>`).join('')}
       ${rest.length ? `<p class="pt-sub mt-2">${bad.length ? 'Your other choices' : 'Your choices'}. Tap one to see it.</p><div class="pt-choices">${rest.map(row).join('')}</div>` : ''}
+      ${bots}
       ${hindsight && !waiting ? `<p class="pt-sub mt-2">${hindsight}</p>` : ''}
       <div class="pt-acts">${btn('Step through it', 'step', 0)}${btn('Done', 'review-close', '', 'plain')}</div>
     </div>`;
@@ -110,7 +135,7 @@ function stepHtml(s: Session, log: HandLog, r: Review, step: number, more: strin
   const h = replay(log, step);
   const action = step > 0 ? log.actions[step - 1] : null;
   const seat = action ? nextDecision(replay(log, step - 1))!.seat : 0;
-  const j = r.items.find(x => x.at === step - 1);
+  const j = [...r.items, ...r.bots].find(x => x.at === step - 1);
   const justTook = action?.kind === 'card' && h.trick.length === 0 ? h.tricks[h.tricks.length - 1] : null;
   const trick = (justTook ? justTook.cards : h.trick).map(p => p.card);
   const cardOf = (a: Action | undefined | null) => (a && 'card' in a ? a.card : null);
@@ -120,11 +145,11 @@ function stepHtml(s: Session, log: HandLog, r: Review, step: number, more: strin
   const taken = h.tricks.filter(t => t.winner !== h.bidder).length;
   const last = log.actions.length;
   return `<p class="pt-ask">${h.play && h.trump !== null ? `Bidder ${h.tricks.length - taken} · Defenders ${taken}` : h.trump === null ? 'Bidding' : 'Before the tricks'}</p>
-    ${board(s, h, { trick, mine: seat === s.me ? cardOf(action) : null, tip: differs ? cardOf(j.best) : null })}
+    ${board(s, h, { trick, mine: seat === s.me || differs ? cardOf(action) : null, tip: differs ? cardOf(j.best) : null })}
     <div class="pt-panel" aria-live="polite">${more}
       <div class="pt-acts pt-steps">${btn('Back', 'step', step - 1, 'plain', step === 0 ? 'disabled' : '')}<span>${step} of ${last}</span>${btn('Next', 'step', step + 1, '', step === last ? 'disabled' : '')}</div>
       <p class="pt-ask mt-2">${words}${won}</p>
-      ${j ? `<p class="${costly(j) ? 'pt-hint' : 'pt-sub mt-1'}">${esc(verdictText(j))}</p>` : ''}
+      ${j ? `<p class="${costly(j) ? 'pt-hint' : 'pt-sub mt-1'}">${esc(seat === s.me ? verdictText(j) : botVerdictText(j, s.game.state.players[seat - 1]))}</p>` : ''}
       <div class="pt-acts">${btn('Summary', 'review', '', 'plain')}${btn('Done', 'review-close', '', 'plain')}</div>
     </div>`;
 }
