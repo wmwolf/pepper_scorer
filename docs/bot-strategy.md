@@ -55,7 +55,8 @@ winning. Average net points for a hand with no bower and an ace-high suit, by wh
 | 4 | 1 | 2.7 | 0.8 | 5.7 | 5.2 |
 
 The rule isn't free: it costs about 0.25 points of win rate. The exception it misses is four small trumps with a side
-ace, where a 4 gains 2.3 on average.
+ace, where a 4 gains 2.3 on average. Bill
+wouldn't bid it either, so only the aggressive personality does (`gambler`).
 
 These are regression fits, rounded. Before the exchange they explain about a third of the variation in
 tricks; most of the rest is partner's card and where the opponents' cards lie. With the final six they

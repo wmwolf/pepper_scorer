@@ -5,7 +5,7 @@
 // (docs/bot-strategy.md records the rounds). A Personality nudges those thresholds and blurs the
 // player's judgement, so a table of bots plays like people rather than like four copies of one bot.
 
-import { NO_TRUMP, TRUMPS, type Card, type Rng } from './cards';
+import { ACE, NO_TRUMP, TRUMPS, bySuit, type Card, type Rng } from './cards';
 import type { BidValue } from '../lib/auction';
 import { handTricks, hasBower } from './evaluate';
 
@@ -79,12 +79,14 @@ export interface Personality {
   defending: number;
   /** How much stronger a hand they will still grant free tricks with. */
   generosity: number;
+  /** Will bid 4 on four trumps and a side ace without a bower: sound on average, but most people won't. */
+  gambler: boolean;
   /** Standard deviation, in tricks, of misjudging a hand. */
   noise: number;
 }
 
 export const STEADY: Personality = {
-  name: 'steady', bidding: 0, moons: 0, noTrump: 0, spite: 0, defending: 0, generosity: 0, noise: 0,
+  name: 'steady', bidding: 0, moons: 0, noTrump: 0, spite: 0, defending: 0, generosity: 0, gambler: false, noise: 0,
 };
 
 /** Scores from one team's point of view. */
@@ -103,6 +105,11 @@ export interface Call { level: number; trump: number }
 /** The opponents' next bid could win them the game, so caution buys nothing. */
 export const facingDefeat = (score: Standing): boolean => wins(score.them + 5, score.us);
 
+const worthAGamble = (hand: Card[], trump: number): boolean => {
+  const suits = bySuit(hand, trump);
+  return suits[trump].length >= 4 && suits.some((s, i) => i !== trump && s[0] === ACE);
+};
+
 /** Rate every trump call; returns the best with its adjusted value. `desperate` allows any suit on its merits. */
 export function bestTrump(
   hand: Card[], s: Strategy, p: Personality, rng: Rng, desperate = false,
@@ -110,7 +117,7 @@ export function bestTrump(
   let pick = { trump: 1, value: -Infinity, rating: -Infinity };
   for (let t = 0; t < TRUMPS.length; t++) {
     let value = handTricks(hand, t, false) + jitter(p.noise, rng);
-    if (t !== NO_TRUMP && !desperate && !hasBower(hand, t)) value -= s.noBower;
+    if (t !== NO_TRUMP && !desperate && !hasBower(hand, t) && !(p.gambler && worthAGamble(hand, t))) value -= s.noBower;
     let rating = value;
     if (t === NO_TRUMP) rating += p.noTrump + s.noTrumpEdge;
     if (rating > pick.rating) pick = { trump: t, value, rating };
@@ -152,6 +159,8 @@ export function chooseBid(
     if ((l >= 3 ? standing + p.moons : value - overcall) + shift >= thresholds[l]) level = l;
   }
   if (trump === NO_TRUMP && level === 3 && high < 2 && standing + p.moons + shift < s.noTrumpSix) level = 2;
+  // Only a gambler gets here without a bower, and the gamble pays at 4 but not at 5.
+  if (trump !== NO_TRUMP && !hasBower(hand, trump) && s.noBower > 0 && !(s.useScore && facingDefeat(score))) level = Math.min(level, 0);
   if (level <= high && value + p.bidding >= suicide) level = high + 1;
   if (level <= high) return null;
   if (s.useScore) {

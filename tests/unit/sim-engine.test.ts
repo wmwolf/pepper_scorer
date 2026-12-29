@@ -63,6 +63,14 @@ describe('sim hand judgement', () => {
     expect(open('AH QH 9H AS 10S 9D')).toEqual({ level: 0, trump: NO_TRUMP });
   });
 
+  it('leaves four trumps, a side ace and no bower to the aggressive', () => {
+    const bid = (cards: string, name: string) =>
+      chooseBid(parseHand(cards), -1, false, { us: 0, them: 0 }, TUNED, { ...PERSONALITIES[name], noise: 0 }, () => 0.5);
+    expect(bid('KH QH 10H 9H AS 9C', 'bold')).toEqual({ level: 0, trump: H });
+    for (const name of ['steady', 'cautious', 'stubborn', 'moonshooter']) expect(bid('KH QH 10H 9H AS 9C', name)).toBeNull();
+    expect(bid('KH QH 10H 9H KS 9C', 'bold')?.trump).not.toBe(H); // no side ace
+  });
+
   it('never bids on a suit without a bower unless the game is nearly lost', () => {
     const rng = seededRng(5);
     let desperate = 0;
