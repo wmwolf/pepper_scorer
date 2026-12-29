@@ -6,7 +6,7 @@ import { choices, judge, winChance } from '../../src/practice/review';
 import { verdictText, worstMistake, type Review } from '../../src/practice/reviewView';
 import { botMove, dealNext, myDecision, myView, newSession, restore, save, submit, type Session } from '../../src/practice/session';
 import { hint } from '../../src/practice/hints';
-import { deal, parseHand } from '../../src/sim/cards';
+import { cardName, deal, parseHand } from '../../src/sim/cards';
 import { nextDecision, startHand, viewFor } from '../../src/sim/hand';
 
 /** Play `n` hands, me following hints (or not, when `odd` says so). */
@@ -118,5 +118,31 @@ describe('the review', () => {
       expect(winChance(a, b) + winChance(b, a)).toBeCloseTo(1);
     }
     for (let x = -30; x < 41; x++) expect(winChance(x + 1, 12)).toBeGreaterThan(winChance(x, 12));
+  });
+});
+
+describe('hands reported as wrong', () => {
+  /** What the hint says next in a reported hand, over several samplings. */
+  const advice = (code: string) => {
+    const { me, log } = decodeHand(code);
+    const h = replay(log);
+    return Array.from({ length: 12 }, (_, i) => hint(nextDecision(h)!, viewFor(h, me), log.scores, seededRng(i + 1)));
+  };
+  const cards = (code: string) => new Set(advice(code).map(h => ('card' in h.action ? cardName(h.action.card) : h.action.kind)));
+
+  it('takes the trick with the ace instead of ducking and hoping', () => {
+    expect([...cards('PEP1.110.11,11.vlmriepjxkdascqghfwtbuno.--0-3xb10200010puvswiglhtn')]).toEqual(['AS']);
+  });
+
+  it('keeps the queen that guards a king, and lets go of the weaker suit', () => {
+    expect([...cards('PEP1.140.24,17.fjxpkmstivnlcdoqhguwbear.-0--3un00100020puhxig')]).toEqual(['9S']);
+  });
+
+  it('passes rather than bid a 4 that hands them the game for one trick', () => {
+    const { log } = decodeHand('PEP1.120.27,41.dvruclqbomjagwhxekfptins.0---1ue10100000puijfag');
+    const h = replay(log, 0);
+    const says = (scores: [number, number]) => hint(nextDecision(h)!, viewFor(h, 3), scores, seededRng(1));
+    expect(says([27, 41]).action).toEqual({ kind: 'bid', level: null });
+    expect(says([27, 41]).text).toContain('with them at 41, one trick wins them the game anyway');
   });
 });

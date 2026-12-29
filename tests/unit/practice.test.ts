@@ -237,7 +237,7 @@ describe('practice game', () => {
     expect(bidHint(strong, [30, 41])).toMatch(/^Bid a moon\..*A 5 is safer, but with them at 41, one trick wins them the game/);
     expect(bidHint(strong, [38, 41])).toMatch(/^Bid 5\./);
     expect(bidHint(strong, [38, 41])).not.toContain('Careful');
-    expect(bidHint('JC KC 9C KH JD KS', [20, 40])).toMatch(/^Bid 4\..*with them at 40, taking two tricks wins them the game even if/);
+    expect(bidHint('JC KC 9C KH JD KS', [20, 40])).toMatch(/^Pass\..*might make a 4, but with them at 40, taking two tricks wins them the game anyway/);
 
     // No bower: being desperate isn't reason enough for a poor hand. A likely set beats letting them win.
     expect(bidHint('KD 10D 9D AH JC KS', [30, 41])).toMatch(/^Pass\./);

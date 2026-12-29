@@ -71,6 +71,9 @@ One person against three bots. Local only: never import Firebase or `game.ts` he
 - My cards stay face down (`cardsDown`) until my turn to bid, so the bidding gets watched. `settling` in `app.ts` is the pause
   between a bot's bid or trump call and my next question. `hand.bidder` is only the high bidder until bidding ends.
 - Card hints use the solver, except when the bidder leads with no sure winner (`leadWithoutWinner`): it undervalues luring trumps out.
+- The solver guesses the hidden cards in proportion to how well they fit what people did (`oddsFor` in `bots.ts`: the pass, the call, the
+  stops), and its pick replaces the rule of thumb only if it's also clearly better with nobody seeing the other hands. Holding back a
+  sure winner needs the most. Reported hands become tests in `practice-review.test.ts`.
 - Call-outs: big fours and set double moons come from the hand string (`src/lib/callouts.ts`, shared with the scorer);
   "Sayonara!" in practice also needs a truly bulletproof stop (`isBulletproof` in `talk.ts`).
 - `history.ts` is the record of a hand (deal, scores before, every action; logged in `submit`), and packs it into a `PEP1.` code.

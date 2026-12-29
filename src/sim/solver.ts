@@ -1,8 +1,8 @@
-// Exact trick-play solver and the sampling "expert" built on it. QA only: this exists to measure how
-// much the fast heuristics give away, not to run bulk simulations.
+// Exact trick-play solver, and the sampling "expert" built on it: practice mode's hints and expert bots.
+// Too slow for bulk simulations.
 
-import { POWER, SUIT_OF, legalPlays, shuffle, type Card, type Rng } from './cards';
-import type { CardPlayer, PlayView } from './cardplay';
+import { POWER, SUIT_OF, legalPlays, shuffle, trickValue, type Card, type Rng } from './cards';
+import { heuristicPlayer, type CardPlayer, type PlayView } from './cardplay';
 
 /**
  * Tricks the DEFENDERS take from here with every hand face up and everyone playing perfectly.
@@ -92,38 +92,101 @@ export function solveDefenderTricks(
   return search(next, trick.length, led, best, bestPlayer, -1, 99);
 }
 
-/** Deal the unseen cards to the other two players consistently with known voids. */
-function sampleWorld(view: PlayView, rng: Rng): Card[][] | null {
+export interface Guess { hands: Card[][]; odds: number }
+
+/** Guesses at the hidden cards: `n` random deals that fit the known voids, each with how well it fits what people did. */
+export function guessDeals(view: PlayView, n: number, rng: Rng): Guess[] {
   const unseen: Card[] = [];
   for (let c = 0; c < 24; c++) if (!view.seen[c]) unseen.push(c);
   const others = [1, 2].map(i => (view.me + i) % 3);
   const need = others.map(p => view.hand.length - (view.trick.some(t => t.player === p) ? 1 : 0));
   const suitOf = SUIT_OF[view.trump];
-  for (let attempt = 0; attempt < 200; attempt++) {
+  const guesses: Guess[] = [];
+  for (let attempt = 0; attempt < n * 3 && guesses.length < n; attempt++) {
     shuffle(unseen, rng);
     const hands: Card[][] = [[], [], []];
     hands[view.me] = view.hand.slice();
+    const out: Card[] = [];
     for (const c of unseen) {
-      for (let k = 0; k < 2; k++) {
-        const p = others[k];
-        if (hands[p].length < need[k] && !view.voids[p][suitOf[c]]) { hands[p].push(c); break; }
-      }
+      const k = others.findIndex((p, i) => hands[p].length < need[i] && !view.voids[p][suitOf[c]]);
+      (k < 0 ? out : hands[others[k]]).push(c);
     }
-    if (others.every((p, k) => hands[p].length === need[k])) return hands;
+    if (others.every((p, k) => hands[p].length === need[k])) guesses.push({ hands, odds: view.odds ? view.odds(hands, out) : 1 });
   }
-  return null;
+  return guesses;
 }
 
-/** Perfect-information Monte Carlo: sample `worlds` consistent deals, solve each, play the best card. */
+/** `n` of the guesses, evenly spread in proportion to their odds. */
+function pickDeals(guesses: Guess[], n: number, rng: Rng): Card[][][] {
+  const step = guesses.reduce((sum, g) => sum + g.odds, 0) / n;
+  const picked: Card[][][] = [];
+  let mark = step * rng();
+  let sum = 0;
+  for (const g of guesses) {
+    sum += g.odds;
+    while (picked.length < n && mark < sum) { picked.push(g.hands); mark += step; }
+  }
+  return picked;
+}
+
+/** Defenders' tricks from here if I play `card` and everyone then follows the rules of thumb, seeing only their own cards. */
+function blindTricks(view: PlayView, world: Card[][], card: Card): number {
+  const { trump } = view;
+  const hands = world.map(h => h.slice());
+  // Everyone knows what has been played. I also know my own cards, which the others mustn't.
+  const known = view.seen.slice();
+  for (const c of view.hand) known[c] = 0;
+  const voids = view.voids.map(v => v.slice());
+  const tricksWon: [number, number, number] = [0, 0, 0];
+  let trick = view.trick.slice();
+  let next = view.me;
+  let play: Card | null = card;
+  while (hands[next].length > 0) {
+    const hand = hands[next];
+    const seen = known.slice();
+    for (const c of hand) seen[c] = 1;
+    const c: Card = play ?? heuristicPlayer({ trump, me: next, hand, trick, seen, voids, tricksWon });
+    play = null;
+    hand.splice(hand.indexOf(c), 1);
+    known[c] = 1;
+    trick.push({ player: next, card: c });
+    const led = SUIT_OF[trump][trick[0].card];
+    if (SUIT_OF[trump][c] !== led) voids[next][led] = 1;
+    next = (next + 1) % 3;
+    if (trick.length < 3) continue;
+    next = trick.reduce((a, b) => (trickValue(b.card, led, trump) > trickValue(a.card, led, trump) ? b : a)).player;
+    tricksWon[next]++;
+    trick = [];
+  }
+  return tricksWon[1] + tricksWon[2];
+}
+
+/**
+ * How many tricks better a surprising play must be, with nobody seeing the other hands, to replace the usual one.
+ * Holding back a card that would win now needs more: over real deals a defender's ace gains 0.7 tricks by being
+ * played, and ducking a low lead is at best about even (docs/bot-strategy.md).
+ */
+const CLEARLY = 0.1;
+const CLEARLY_HOLD_BACK = 0.3;
+
+/** Guesses judged for each deal solved: judging one is much cheaper. */
+const GUESSES = 8;
+/** And for settling a disagreement with the rule of thumb, which is rare. */
+const SECOND_LOOK = 30;
+
+/**
+ * Sample `worlds` deals that fit, solve each with the cards face up, and take the best card. Face-up play always
+ * knows where the winners are, so it is too ready to hold one back. Its pick therefore replaces the rule of
+ * thumb only if it is also clearly better when everyone plays the rest seeing just their own cards.
+ */
 export function expertPlayer(worlds: number, rng: Rng): CardPlayer {
   return view => {
     const led = view.trick.length ? SUIT_OF[view.trump][view.trick[0].card] : null;
     const legal = legalPlays(view.hand, led, view.trump);
     if (legal.length === 1) return legal[0];
     const totals = legal.map(() => 0);
-    for (let w = 0; w < worlds; w++) {
-      const hands = sampleWorld(view, rng);
-      if (!hands) continue;
+    const guesses = guessDeals(view, worlds * GUESSES, rng);
+    for (const hands of pickDeals(guesses, worlds, rng)) {
       legal.forEach((card, i) => {
         const h = hands.map(x => x.slice());
         h[view.me].splice(h[view.me].indexOf(card), 1);
@@ -134,6 +197,24 @@ export function expertPlayer(worlds: number, rng: Rng): CardPlayer {
     }
     let best = 0;
     for (let i = 1; i < legal.length; i++) if (totals[i] > totals[best]) best = i;
-    return legal[best];
+    const usual = heuristicPlayer(view);
+    const pick = legal[best];
+    if (pick === usual || guesses.length === 0) return usual;
+    const fresh = guessDeals(view, worlds * SECOND_LOOK, rng);
+    // Rough fits hardly count, so skip them. The error allows for a few good fits outweighing the rest.
+    const good = Math.max(...fresh.map(g => g.odds)) / 20;
+    let [weight, sum, squares] = [0, 0, 0];
+    const gains = fresh.filter(g => g.odds >= good).map(({ hands, odds }) => {
+      const gain = (blindTricks(view, hands, pick) - blindTricks(view, hands, usual)) * (view.me === 0 ? -1 : 1);
+      weight += odds;
+      sum += odds * gain;
+      return { gain, odds };
+    });
+    const gain = sum / weight;
+    for (const g of gains) squares += (g.odds * (g.gain - gain)) ** 2;
+    const error = Math.sqrt(squares) / weight;
+    const beats = (card: Card) => led !== null
+      && view.trick.every(t => trickValue(card, led, view.trump) > trickValue(t.card, led, view.trump));
+    return gain >= Math.max(beats(usual) && !beats(pick) ? CLEARLY_HOLD_BACK : CLEARLY, 2 * error) ? pick : usual;
   };
 }

@@ -4,12 +4,13 @@
 // sampled deals, so a hint only ever uses what the player can see. Every reason must be TRUE of the
 // position; when none of the usual ones fits, say plainly that it came from trying the hands out.
 
+import { seededRng } from '../lib/awardRng';
 import { decide, heardStops, playViewOf } from '../sim/bots';
 import { heuristicPlayer } from '../sim/cardplay';
-import { ACE, KING, LEFT, NO_TRUMP, POWER, SUIT_OF, bySuit, trickValue, type Card, type Rng } from '../sim/cards';
+import { ACE, KING, LEFT, NO_TRUMP, POWER, SUIT_OF, bySuit, legalPlays, trickValue, type Card, type Rng } from '../sim/cards';
 import { handTricks, hasBower } from '../sim/evaluate';
 import { partnerOf, teamOf, type Action, type Decision, type SeatView } from '../sim/hand';
-import { expertPlayer } from '../sim/solver';
+import { expertPlayer, guessDeals } from '../sim/solver';
 import { BID_POINTS, STEADY, TUNED, bestTrump, facingDefeat, sideLosers } from '../sim/strategy';
 import { announce, isBulletproof, say } from '../sim/talk';
 import {
@@ -102,6 +103,10 @@ function reason(action: Action, d: Decision, view: SeatView, scores: readonly [n
           return 'Pass. Your partner\'s bid already wins the game if they make it.';
         }
         if (level === 4) return 'Pass. Nothing beats a double moon.';
+        const beaten = level < 0 && value >= TRICKS_NEEDED[0] - 0.5 && stillLose(0, us, them);
+        if (beaten) {
+          return `Pass. Your best call is ${calling}, good for ${worth} with your partner's card. That might make a 4, but with them at ${them}, ${beaten} wins them the game anyway, and this isn't a hand to take ${wins(them + 1, us + 5) ? 'every trick' : 'five'}.${bowerless(hand, call.trump)}`;
+        }
         return `Pass. Your best call is ${calling}, good for ${worth} with your partner's card. ${
           value <= TRICKS_NEEDED[level + 1] - 0.5 ? 'That isn\'t enough for'
             : thin ? 'With so few trumps, that\'s too risky for' : 'That\'s just short of'} ${aBid(level + 1)}.${bowerless(hand, call.trump)}`;
@@ -301,5 +306,16 @@ function cardReason(card: Card, legal: Card[], view: SeatView): string {
     if (guarded !== undefined) return `${play} You can't win this trick, and this keeps your ${cardWords(guarded, trump)} guarded.`;
   }
   if (!canWin) return `${play} You can't win this trick, so let go of a card you'll miss least.`;
+  if (!wouldWin && !partnerAhead && !last && pv.me !== 0) {
+    // Holding back a winner and counting on partner: say what that rests on, and that it's a gamble.
+    const keeps = legal.filter(c => value(c) > value(best.card)).reduce((a, b) => (value(b) > value(a) ? b : a));
+    const partner = pv.me === 1 ? 2 : 1;
+    const rng = seededRng(1);
+    const deals = guessDeals(pv, 600, rng);
+    const all = deals.reduce((n, g) => n + g.odds, 0);
+    const covers = deals.reduce((n, g) => n + (legalPlays(g.hands[partner], led, trump).some(c => value(c) > value(best.card)) ? g.odds : 0), 0) / all;
+    return `${play} It's a gamble that saves your ${cardWords(keeps, trump)}: your partner plays next, and going by the cards you haven't seen, can win this trick about ${
+      Math.round(covers * 10)} times in 10. If they can't, the bidder takes it. Playing your ${cardWords(keeps, trump)} is the safer choice.`;
+  }
   return `${play} ${triedOut}`;
 }
