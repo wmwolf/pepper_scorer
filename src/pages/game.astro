@@ -408,6 +408,7 @@ import BaseLayout from '../layouts/BaseLayout.astro';
 
 <script>
   import { loadGameState, startGameplay } from '../lib/game';
+  import { escapeHtml } from '../lib/html';
 
   document.addEventListener('DOMContentLoaded', async () => {
     // Check if we have a game ID in the URL
@@ -595,7 +596,7 @@ import BaseLayout from '../layouts/BaseLayout.astro';
         const role = firebaseGame.getDeviceRole ? firebaseGame.getDeviceRole() : 'player';
         const watching = role === 'spectator' && !firebaseGame.isHost();
         badge.className = 'mb-4 px-3 py-2 rounded-lg border border-blue-200 bg-blue-50 text-blue-800 text-sm flex items-center gap-2';
-        badge.innerHTML = `<span>${watching ? '👀' : '🎴'}</span><span>You are <strong>${name}</strong> · Seat ${seat + 1} · ${teamName}${watching ? ' · watching on this device' : ''}</span>`;
+        badge.innerHTML = `<span>${watching ? '👀' : '🎴'}</span><span>You are <strong>${escapeHtml(name)}</strong> · Seat ${seat + 1} · ${escapeHtml(teamName)}${watching ? ' · watching on this device' : ''}</span>`;
       };
 
       // Who is administering the game, and the control to take it over / give it up.

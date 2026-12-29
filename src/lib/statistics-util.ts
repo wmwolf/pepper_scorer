@@ -1,4 +1,5 @@
 // src/lib/statistics-util.ts
+import { escapeHtml } from './html';
 import { decodeHand, calculateScore, isPepperRound, isHandComplete } from './gameState';
 
 // Trump suit names
@@ -990,7 +991,7 @@ export function generateStatisticsHTML(
             
             <div class="flex justify-between">
               <span class="text-gray-600">Winner:</span>
-              <span class="font-medium text-blue-600">${teams[winnerIndex]}</span>
+              <span class="font-medium text-blue-600">${escapeHtml(teams[winnerIndex])}</span>
             </div>
             
             <div class="flex justify-between">
@@ -1016,7 +1017,7 @@ export function generateStatisticsHTML(
                 ${gameStats.highestBid.value === 'M' ? 'Moon' : 
                  gameStats.highestBid.value === 'D' ? 'Double Moon' : 
                  gameStats.highestBid.value === 'P' ? '4 (Pepper)' : 
-                 gameStats.highestBid.value} by ${gameStats.highestBid.player}
+                 escapeHtml(gameStats.highestBid.value)} by ${escapeHtml(gameStats.highestBid.player)}
               </span>
             </div>
             
@@ -1042,12 +1043,12 @@ export function generateStatisticsHTML(
           
           <div class="space-y-2">
             <div class="flex justify-between">
-              <span class="text-gray-600">${teams[0]} Streak:</span>
+              <span class="text-gray-600">${escapeHtml(teams[0])} Streak:</span>
               <span class="font-medium">${team1LongestStreak} hands</span>
             </div>
             
             <div class="flex justify-between">
-              <span class="text-gray-600">${teams[1]} Streak:</span>
+              <span class="text-gray-600">${escapeHtml(teams[1])} Streak:</span>
               <span class="font-medium">${team2LongestStreak} hands</span>
             </div>
             

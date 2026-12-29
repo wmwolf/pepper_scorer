@@ -1,5 +1,6 @@
 // src/lib/game.ts
 
+import { escapeHtml as esc } from './html';
 import { GameManager, getCurrentPhase, isPepperRound, calculateScore, isHandComplete } from './gameState';
 import { isDubiousAward } from './pepper-awards';
 import { getPath } from './path-utils';
@@ -488,13 +489,6 @@ function auctionSeatName(gm: GameManager, mp: MultiplayerManager, seat1: number)
     return players[seat1 - 1]?.displayName || gm.state.players[seat1 - 1] || `Seat ${seat1}`;
 }
 
-// Escape a display name for safe innerHTML interpolation.
-function esc(s: string): string {
-    return s.replace(/[&<>"']/g, c => (
-        { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c] || c
-    ));
-}
-
 // Render the concurrent auction into #auction-controls (8b redesign). Handles: initializing
 // the auction on this device, the dealer-prefix reveal strip (entered-but-unrevealed shows a
 // masked "bid logged"), the concurrent bid menu, the decoupled trump menu, the edit windows
@@ -578,7 +572,7 @@ export function renderAuction(gm: GameManager, mp: MultiplayerManager) {
                 detail = 'passed';
                 cls = 'text-gray-500';
             } else {
-                detail = `bid ${bidToString(entry.value)}`;
+                detail = `bid ${esc(bidToString(entry.value))}`;
                 cls = isOutbid(auction, seat) ? 'text-gray-400 line-through' : 'text-blue-700 font-medium';
             }
         } else if (entry) {
@@ -596,7 +590,7 @@ export function renderAuction(gm: GameManager, mp: MultiplayerManager) {
     }).join('');
 
     const highText = highSeat !== null
-        ? `Current high: <strong>${bidToString(auction.entries[highSeat]!.value)}</strong> by ${esc(auctionSeatName(gm, mp, highSeat))}`
+        ? `Current high: <strong>${esc(bidToString(auction.entries[highSeat]!.value))}</strong> by ${esc(auctionSeatName(gm, mp, highSeat))}`
         : (revealedCount(auction) > 0 ? 'All passed so far' : 'No bids revealed yet');
 
     // Reusable menus. These buttons are built dynamically (game.astro's scoped <style> can't
@@ -666,7 +660,7 @@ export function renderAuction(gm: GameManager, mp: MultiplayerManager) {
             if (myEntry.value === 'PASS') {
                 status = 'You passed.';
             } else if (complete && mySeat === highSeat) {
-                status = `You won the bid (${bidToString(myEntry.value)}).`;
+                status = `You won the bid (${esc(bidToString(myEntry.value))}).`;
             } else if (isOutbid(auction, mySeat)) {
                 status = 'You were outbid.';
             } else {
@@ -699,8 +693,8 @@ export function renderAuction(gm: GameManager, mp: MultiplayerManager) {
               ${result?.thrownIn
                 ? '<strong>Thrown in</strong> — everyone passed.'
                 : `<strong>${esc(auctionSeatName(gm, mp, highSeat!))}</strong> won the bid: `
-                  + `<strong>${bidToString(auction.entries[highSeat!]!.value)}</strong>`
-                  + `${result?.winningSuit ? ` in <strong>${trumpToString(result.winningSuit)}</strong>` : ''}`}
+                  + `<strong>${esc(bidToString(auction.entries[highSeat!]!.value))}</strong>`
+                  + `${result?.winningSuit ? ` in <strong>${esc(trumpToString(result.winningSuit))}</strong>` : ''}`}
            </div>`
         : '';
 
@@ -1029,11 +1023,10 @@ function showConfirmModal(title: string, body: string, confirmLabel: string): Pr
     });
 }
 
-function setupUndoButton(gameManager: GameManager, updateUI: () => void) {
-    const undoButton = document.getElementById('undo-button');
-    if (!undoButton) return;
-
-    // The real, state-changing undo (plus victory-modal teardown when undoing off the end screen).
+// Undo the last action, subject to the undo policy, then refresh. Shared by the Undo button and the
+// victory overlay's "Edit Last Tricks", so both respect the host and both go through
+// gameManager.undo() — the only path that also rolls back a series win and syncs the change.
+async function requestUndo(gameManager: GameManager, updateUI: () => void) {
     const performUndo = () => {
         if (gameManager.isGameComplete()) {
             const victoryModal = document.getElementById('dynamic-victory-overlay') ||
@@ -1044,7 +1037,28 @@ function setupUndoButton(gameManager: GameManager, updateUI: () => void) {
         updateUI();
     };
 
-    undoButton.addEventListener('click', async () => {
+    // Multiplayer gating: a host present => host-only; hostless => confirm + one-at-a-time lock.
+    const decision = evaluateUndoPolicy(gameManager);
+    if (decision.kind === 'blocked') { flashNotice(decision.reason); return; }
+    if (decision.kind === 'confirm') {
+        const mp = asMultiplayer(gameManager);
+        const gotLock = mp?.acquireUndoLock ? await mp.acquireUndoLock() : true;
+        if (!gotLock) { flashNotice('Another player is undoing right now.'); return; }
+        const ok = await showConfirmModal('Undo the last action?',
+            'This changes the game for everyone at the table.', 'Undo');
+        if (ok) performUndo();
+        await mp?.releaseUndoLock?.();
+        return;
+    }
+
+    performUndo();
+}
+
+function setupUndoButton(gameManager: GameManager, updateUI: () => void) {
+    const undoButton = document.getElementById('undo-button');
+    if (!undoButton) return;
+
+    undoButton.addEventListener('click', () => {
         // Pure view toggle: while stats are showing, "undo" just returns to the victory modal — no
         // state change, so it is never gated.
         if (gameManager.isGameComplete()) {
@@ -1057,21 +1071,7 @@ function setupUndoButton(gameManager: GameManager, updateUI: () => void) {
             }
         }
 
-        // Multiplayer gating: a host present => host-only; hostless => confirm + one-at-a-time lock.
-        const decision = evaluateUndoPolicy(gameManager);
-        if (decision.kind === 'blocked') { flashNotice(decision.reason); return; }
-        if (decision.kind === 'confirm') {
-            const mp = asMultiplayer(gameManager);
-            const gotLock = mp?.acquireUndoLock ? await mp.acquireUndoLock() : true;
-            if (!gotLock) { flashNotice('Another player is undoing right now.'); return; }
-            const ok = await showConfirmModal('Undo the last action?',
-                'This changes the game for everyone at the table.', 'Undo');
-            if (ok) performUndo();
-            await mp?.releaseUndoLock?.();
-            return;
-        }
-
-        performUndo();
+        void requestUndo(gameManager, updateUI);
     });
 }
 
@@ -1342,8 +1342,8 @@ function rebuildScoreLog(gameManager: GameManager, reverseHistory: boolean) {
             // Add cells with score coloring based on classification
             row.innerHTML = `
                 <td class="py-2 text-center">${handNumber}</td>
-                <td class="py-2 px-4 text-left truncate" style="max-width:6rem" title="${dealerFull}">${dealerName}</td>
-                <td class="py-2 px-4 text-left whitespace-nowrap">${bidDisplay}</td>
+                <td class="py-2 px-4 text-left truncate" style="max-width:6rem" title="${esc(dealerFull)}">${esc(dealerName)}</td>
+                <td class="py-2 px-4 text-left whitespace-nowrap">${esc(bidDisplay)}</td>
                 <td class="py-2 text-center ${classification.setTeam === 0 ? 'text-red-600 font-medium' : ''}">${team1Score}</td>
                 <td class="py-2 text-center ${classification.setTeam === 1 ? 'text-red-600 font-medium' : ''}">${team2Score}</td>
             `;
@@ -1764,10 +1764,10 @@ function createConfettiEffect() {
         <h3 class="text-lg font-medium text-gray-900 mb-4">Game Results</h3>
         <div class="mb-4 p-4 bg-blue-50 rounded-lg text-center">
           <div class="text-2xl font-semibold mb-2">
-            <span class="text-blue-600">${gameManager.state.teams[winnerIndex]}</span> Wins!
+            <span class="text-blue-600">${esc(gameManager.state.teams[winnerIndex])}</span> Wins!
           </div>
           ${gameManager.state.isSeries && gameManager.state.seriesScores ? 
-            `<div class="text-lg text-gray-700">Series Score: ${gameManager.state.seriesScores[0]}-${gameManager.state.seriesScores[1]}</div>` : 
+            `<div class="text-lg text-gray-700">Series Score: ${esc(gameManager.state.seriesScores[0])}-${esc(gameManager.state.seriesScores[1])}</div>` : 
             ''}
         </div>
         <div class="flex flex-wrap gap-4">
@@ -1948,7 +1948,7 @@ function createConfettiEffect() {
     
     // Prepare the series data if applicable
     const seriesScoresHtml = gameManager.state.isSeries && gameManager.state.seriesScores 
-      ? `<p class="text-xl text-blue-300 mb-6">Series Score: ${gameManager.state.seriesScores[0]}-${gameManager.state.seriesScores[1]}</p>` 
+      ? `<p class="text-xl text-blue-300 mb-6">Series Score: ${esc(gameManager.state.seriesScores[0])}-${esc(gameManager.state.seriesScores[1])}</p>` 
       : '';
     
     // Generate game awards HTML if we have any
@@ -1985,7 +1985,7 @@ function createConfettiEffect() {
         </div>
         
         <h2 class="text-4xl font-bold text-white mb-3">
-          <span class="text-yellow-300">${winningTeam}</span> Wins!
+          <span class="text-yellow-300">${esc(winningTeam)}</span> Wins!
         </h2>
         
         ${seriesScoresHtml}
@@ -1993,13 +1993,13 @@ function createConfettiEffect() {
         <div class="bg-white bg-opacity-10 rounded-lg p-6 backdrop-blur-sm mb-8">
           <div class="grid grid-cols-2 gap-8">
             <div class="space-y-2 ${winnerIndex === 0 ? 'text-yellow-300' : 'text-white'}">
-              <h3 class="text-xl font-semibold">${gameManager.state.teams[0]}</h3>
+              <h3 class="text-xl font-semibold">${esc(gameManager.state.teams[0])}</h3>
               <p class="text-5xl font-bold ${winnerIndex === 0 ? 'animate-pulse' : ''}">
                 ${score1}
               </p>
             </div>
             <div class="space-y-2 ${winnerIndex === 1 ? 'text-yellow-300' : 'text-white'}">
-              <h3 class="text-xl font-semibold">${gameManager.state.teams[1]}</h3>
+              <h3 class="text-xl font-semibold">${esc(gameManager.state.teams[1])}</h3>
               <p class="text-5xl font-bold ${winnerIndex === 1 ? 'animate-pulse' : ''}">
                 ${score2}
               </p>
@@ -2080,48 +2080,7 @@ function createConfettiEffect() {
 
     // Add event listeners to buttons
     document.getElementById('edit-last-tricks-btn')?.addEventListener('click', () => {
-      // Remove the victory modal
-      victoryElement.remove();
-      
-      // Get the current hand before undoing
-      const currentHand = gameManager.getCurrentHand();
-      const phase = getCurrentPhase(currentHand);
-      
-      // For most victory cases, we want to go back to the tricks entry phase
-      // This happens when a hand was just completed with tricks
-      if (phase === 'tricks' || (currentHand.length === 6 && currentHand[5] !== undefined)) {
-        // The last action was entering tricks - undo just that part
-        gameManager.state.hands[gameManager.state.hands.length - 1] = currentHand.slice(0, -1);
-      } else {
-        // Otherwise use the standard undo logic
-        gameManager.undo();
-      }
-      
-      // Always reset the completion flag
-      gameManager.state.isComplete = false;
-
-      // Recompute scores
-      gameManager.state.scores = gameManager.getScores();
-
-      // Persist the reverted state so a page reload doesn't restore the
-      // still-complete game and snap back to the victory screen
-      localStorage.setItem('currentGame', gameManager.toJSON());
-
-      // Update the UI
-      hideAllControls();
-      showPhaseControls(gameManager);
-      updateHandInfo(gameManager);
-      updateScores(gameManager.getScores());
-
-      // Rebuild the score-log table so it reflects the reverted state
-      // (the old completed row is otherwise left stale)
-      rebuildScoreLog(gameManager, localStorage.getItem('reverseHistory') === 'true');
-
-      // Make sure the undo button is enabled
-      const undoButton = document.getElementById('undo-button');
-      if (undoButton) {
-        (undoButton as HTMLButtonElement).disabled = false;
-      }
+      void requestUndo(gameManager, () => window.updateUI?.());
     });
     
     document.getElementById('victory-history-btn')?.addEventListener('click', () => {
@@ -2304,7 +2263,7 @@ function createConfettiEffect() {
             ${award.winner ? `
               <div class="ml-3">
                 <p class="text-gray-500 text-sm">Awarded to</p>
-                <p class="font-semibold text-gray-900">${award.winner}</p>
+                <p class="font-semibold text-gray-900">${esc(award.winner)}</p>
               </div>
             ` : ''}
           </div>
@@ -2315,7 +2274,7 @@ function createConfettiEffect() {
           
           ${award.statDetails ? `
             <p class="text-xs text-gray-500 mt-2 text-left">
-              ${award.statDetails}
+              ${esc(award.statDetails)}
             </p>
           ` : ''}
         </div>

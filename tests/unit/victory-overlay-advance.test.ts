@@ -8,6 +8,7 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest'
 import { GameManager } from '../../src/lib/gameState'
 import { startGameplay } from '../../src/lib/game'
+import { generateStatisticsHTML } from '../../src/lib/statistics-util'
 
 const HANDS = ['12PCP0', '23PDP0', '34PHP0', '41PSP0', '124HP0', '234HP1', '314HP1', '424SP1',
   '116HP0', '23MHP0', '31DHP0', '41DHP0', '11DHP0']
@@ -135,6 +136,51 @@ describe('victory overlay series buttons', () => {
     expect(JSON.parse(localStorage.getItem('currentGame')!)).toMatchObject({
       isSeries: true, gameNumber: 1, seriesScores: [0, 0], hands: ['2'],
     })
+  })
+
+  it('"Edit Last Tricks" rolls back the series win, so re-entering it does not count twice', async () => {
+    const gm = completedGame(false)
+    gm.state.hands = ['11DHP0', '21DHP0', '31DHP0'] // the last hand is the one that wins it
+    gm.state.scores = gm.getScores()
+    gm.state.isComplete = false
+    Object.assign(gm.state, { isSeries: true, seriesScores: [0, 1], gameNumber: 2, completedGames: [] })
+    gm.completeGame()
+    const live = startGameplay(gm.state as unknown as Record<string, unknown>)
+    expect(live.state.seriesScores).toEqual([1, 1])
+    await overlay()
+    click('edit-last-tricks-btn')
+    await settle()
+    expect(document.getElementById('dynamic-victory-overlay')).toBeNull()
+    expect(live.state.seriesScores).toEqual([0, 1])
+    live.addHandPart('0')
+    window.updateUI!()
+    expect(live.state.seriesScores).toEqual([1, 1])
+    expect(live.isSeriesComplete()).toBe(false)
+  })
+
+  it('"Edit Last Tricks" is host-only when a host is present', async () => {
+    const gm = completedGame(false)
+    asFirebase(gm, { isHost: false, hostPresent: true })
+    start(gm)
+    await overlay()
+    click('edit-last-tricks-btn')
+    await settle()
+    expect(gm.isGameComplete()).toBe(true)
+    expect(document.getElementById('dynamic-victory-overlay')).not.toBeNull()
+  })
+
+  it('renders names as text, never as markup', async () => {
+    document.body.innerHTML += '<table><tbody id="score-log"></tbody></table>'
+    const bad = (n: string) => `${n}<img src=x onerror=1>`
+    const gm = completedGame(true)
+    gm.state.players = ['A', 'B', 'C', 'D'].map(bad)
+    gm.state.teams = ['We', 'They'].map(bad)
+    start(gm)
+    await overlay()
+    const stats = generateStatisticsHTML(gm.state.hands, gm.state.players, gm.state.teams, [50, 0], 0)
+    document.body.insertAdjacentHTML('beforeend', stats)
+    expect(document.querySelectorAll('img')).toHaveLength(0)
+    expect(document.getElementById('dynamic-victory-overlay')!.textContent).toContain('We<img src=x onerror=1>')
   })
 
   it('builds a single overlay when the UI updates repeatedly while awards load', async () => {
