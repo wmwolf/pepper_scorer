@@ -156,9 +156,10 @@ describe('sim hand judgement', () => {
     expect(handTricks(parseHand('9H 10H 9D 10D 9C QC'), S, false)).toBeLessThan(2);
   });
 
-  it('passes bowers first and discards from the shortest side suit', () => {
+  it('passes trump first and discards from the shortest side suit', () => {
     expect(choosePass(parseHand('JC AH AD KS 9D 9H'), S)).toBe(parseCard('JC'));
-    expect(choosePass(parseHand('9S AH KD KH 9D 9H'), S)).toBe(parseCard('AH'));
+    expect(choosePass(parseHand('9S AH KD KH 9D 9H'), S)).toBe(parseCard('9S')); // any trump goes before a side ace
+    expect(choosePass(parseHand('9C AH KD KH 9D 9H'), S)).toBe(parseCard('AH'));
     expect(chooseDiscard(parseHand('JS AS KS QD 9H 10H'), S)).toBe(parseCard('QD'));
   });
 });

@@ -133,7 +133,10 @@ approximate. Average gain over passing, in net points (us minus them), as openin
 
 ### The exchange
 
-- Partner passes a bower or the trump ace, then a side ace, then their best other trump.
+- Partner passes their best trump, always, even a nine ahead of a side ace. With no trump, their highest card.
+  This is Bill's rule. Against passing a side ace first it is close to a tie: the bid is made 87.8% of the time
+  instead of 87.2% (90.6% and 89.6% when the trump is the king), but the bidder takes 0.05 fewer tricks. It matters
+  most when the bidder has only two trumps (88% and 77%). In whole games it scored 49.8% ± 0.1.
 - Bidder discards the lowest card of their **shortest** side suit, to create a void.
 
 ### Defending

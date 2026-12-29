@@ -98,8 +98,8 @@ function reason(action: Action, d: Decision, view: SeatView, scores: readonly [n
       const power = POWER[trump][action.card];
       const isTrump = SUIT_OF[trump][action.card] === trump;
       const why = isTrump
-        ? power >= ACE ? 'A top trump helps your partner more than anything else.' : 'You have no aces or top trumps, but any trump helps.'
-        : power === ACE ? 'An ace is the best help you have.' : `You have no ${trump === NO_TRUMP ? '' : 'trumps or '}aces, so give your highest card.`;
+        ? `${hand.filter(c => SUIT_OF[trump][c] === trump).length > 1 ? 'It\'s your best trump. ' : ''}${power >= ACE ? 'A top trump helps your partner more than anything else.' : 'Always pass a trump if you have one, even a low one: it\'s the surest help for making the bid.'}`
+        : power === ACE ? `${trump === NO_TRUMP ? 'An' : 'You have no trumps, so an'} ace is the best help you have.` : `You have no ${trump === NO_TRUMP ? '' : 'trumps or '}aces, so give your highest card.`;
       return `Pass the ${cardWords(action.card, trump)}. ${why}`;
     }
     case 'discard': {

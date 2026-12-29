@@ -116,12 +116,11 @@ const best = (hand: Card[], score: (_c: Card) => number): Card => {
   return pick;
 };
 
-/** Partner's pass: a bower or trump ace, then a side ace, then the highest other trump. */
+/** Partner's pass: their best trump, always, as Bill plays it (see docs: about even with a side ace). Then the highest side card. */
 export function choosePass(hand: Card[], trump: number): Card {
   return best(hand, c => {
     const p = POWER[trump][c];
-    if (SUIT_OF[trump][c] === trump) return p >= ACE ? 100 + p : 50 + p;
-    return p === ACE ? 80 : p;
+    return SUIT_OF[trump][c] === trump ? 100 + p : p;
   });
 }
 
