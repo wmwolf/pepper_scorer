@@ -136,7 +136,7 @@ function seatHtml(s: Session, screen: Screen, seat: number, where: 'left' | 'top
   const partnerSitsOut = h.play === true && h.bidder > 0 && seat === partnerOf(h.bidder) && turn !== seat && nextDecision(h)?.kind === 'card';
   const open = seat === h.bidder ? partnerCards(s) : null;
   const cards = open
-    ? `<div class="flex gap-1">${sortHand(open, h.trump).map(c => cardHtml(c, h.trump, 'small')).join('')}</div>`
+    ? `<div class="pt-open">${sortHand(open, h.trump).map(c => cardHtml(c, h.trump, 'small')).join('')}</div>`
     : partnerSitsOut ? '<div class="pt-backs" aria-hidden="true"></div>'
       : `<div class="pt-backs" role="img" aria-label="${plural(h.hands[seat - 1].length, 'card')}">${'<i></i>'.repeat(h.hands[seat - 1].length)}</div>`;
   const thinking = turn === seat && nextDecision(h)?.kind !== 'card';
@@ -145,7 +145,7 @@ function seatHtml(s: Session, screen: Screen, seat: number, where: 'left' | 'top
     : partnerSitsOut ? '<span class="quiet">Sitting out</span>' : '';
   return `<div class="pt-seat ${where} ${turn === seat ? 'turn' : ''} ${partnerSitsOut ? 'out' : ''}">
     <div class="pt-who"><span class="pt-name">${nameOf(s, seat)}</span>${chips(s, seat)}</div>
-    ${cards}<div class="pt-said">${speech}</div></div>`;
+    ${cards}${open ? '' : `<div class="pt-said">${speech}</div>`}</div>`;
 }
 
 const contractWords = (s: Session): string => {
@@ -157,14 +157,17 @@ const contractWords = (s: Session): string => {
 const pile = (bidder: number, defenders: number): string => `<span class="pt-pile" aria-hidden="true">${
   Array.from({ length: 6 }, (_, i) => `<i class="${i < bidder ? 'b' : i >= 6 - defenders ? 'd' : ''}"></i>`).join('')}</span>`;
 
-/** The finished hand at a glance: the bid, and the card that won each trick. */
-function recapHtml(s: Session): string {
+/** Laid over the middle of the table once a played hand ends: the card that won each trick, and any call-out. */
+function recapHtml(s: Session, screen: Screen): string {
   const h = s.hand;
-  if (h.bidder === 0) return '';
-  const taken = h.tricks.filter(t => t.winner !== h.bidder).length;
-  const tricks = h.play ? `<span>Bidder <strong>${h.tricks.length - taken}</strong> · Defenders <strong>${taken}</strong></span>` : '';
-  return `<div class="pt-recap"><div class="pt-info">${contractWords(s)}${tricks}</div>${h.play ? `<div class="pt-won" role="group" aria-label="Who won each trick">${
-    h.tricks.map(t => `<div class="${t.winner === h.bidder ? 'b' : ''}">${cardHtml(t.cards.find(c => c.seat === t.winner)!.card, h.trump, 'small')}<span>${nameOf(s, t.winner)}</span></div>`).join('')}</div>` : ''}</div>`;
+  if (!h.play) return '';
+  const o = outcome(s);
+  const shout = isBigFour(handCode(h)) ? 'A big four!' : [1, 2, 3, 4].some(x => sayonara(h, x)) ? 'Sayonara!'
+    : o.made && h.level >= 3 ? `${sentence(BID_WORDS[h.level])}!` : '';
+  const fresh = screen.just === 'hand' ? 'fresh' : '';
+  return `<div class="pt-recap ${fresh}">${shout ? `<p class="pt-shout ${fresh}">${shout}</p>` : ''}
+    <div class="pt-won" role="group" aria-label="Who won each trick">${h.tricks.map(t => `<div class="${t.winner === h.bidder ? 'b' : ''}">${
+      cardHtml(t.cards.find(c => c.seat === t.winner)!.card, h.trump, 'small')}<span>${nameOf(s, t.winner)}</span></div>`).join('')}</div></div>`;
 }
 
 function tableHtml(s: Session, screen: Screen): string {
@@ -181,7 +184,7 @@ function tableHtml(s: Session, screen: Screen): string {
   const pickedUp = screen.just === 'trick' && last && shown.length === 0
     ? `<div class="pt-pickup to-${where(last.winner)}" aria-hidden="true">${last.cards.map(p => cardHtml(p.card, h.trump, `at-${where(p.seat)} ${p.seat === last.winner ? '' : 'lost'}`)).join('')}</div>` : '';
 
-  const contract = h.bidder === 0 ? '<strong>Bidding</strong>'
+  const contract = h.bidder === 0 ? `<strong>${d ? 'Bidding' : 'Everyone passed'}</strong>`
     : stillBidding(h) ? `<span><strong>High bid ${BID_WORDS[h.level]}</strong> (${nameOf(s, h.bidder)})</span>`
     : contractWords(s);
   const playing = h.play && (d === null || d.kind === 'card');
@@ -197,11 +200,21 @@ function tableHtml(s: Session, screen: Screen): string {
     <div class="pt-trick">${trick}${pickedUp}</div>
     <div class="pt-me ${turn === s.me ? 'turn' : ''}"><span class="pt-name">You</span>${chips(s, s.me)}${mine
       ? `<span class="pt-said"><span class="${mine.quiet ? 'quiet' : ''}">${esc(mine.text)}</span></span>` : ''}</div>
+    ${d || screen.holding ? '' : recapHtml(s, screen)}
   </div>`;
+}
+
+/** Once the hand is over, what to do next goes where my cards were. */
+function nextHtml(s: Session): string {
+  const review = s.log?.actions.length ? btn('Review this hand', 'review', '', 'plain') : '';
+  return `<div class="pt-hand pt-next">${s.game.isGameComplete()
+    ? btn('Play again', 'again') + review + btn('Change the bots', 'setup', '', 'plain')
+    : btn('Next hand', 'next') + review}</div>`;
 }
 
 function handHtml(s: Session, screen: Screen): string {
   const h = s.hand;
+  if (!nextDecision(h) && !screen.holding) return nextHtml(s);
   if (!screen.peeked && (cardsDown(s) || (screen.settling && nextDecision(h)?.kind === 'bid'))) {
     return `<button type="button" class="pt-hand down" data-do="peek" aria-label="Your cards are face down. Look now.">${'<span class="pc back"></span>'.repeat(6)}</button>`;
   }
@@ -333,24 +346,17 @@ function resultHtml(s: Session, screen: Screen): string {
       sub = o.defenders === 0 ? 'The defenders took no tricks, so they lose the value of the bid.' : `The defenders took ${plural(o.defenders, 'trick')}.`;
     }
   }
-  const moon = h.play && o.made && h.level >= 3 ? `${sentence(BID_WORDS[h.level])}!` : '';
-  const caller = o.bidder > 0 && h.play && [1, 2, 3, 4].some(x => sayonara(h, x));
-  const shout = o.bidder > 0 && isBigFour(handCode(h)) ? 'A big four!' : caller ? 'Sayonara!' : moon;
-  const cheer = shout ? `<p class="pt-shout ${screen.just === 'hand' ? 'fresh' : ''}">${shout}</p>` : '';
-  const reviewButton = s.log?.actions.length ? btn('Review this hand', 'review', '', 'plain') : '';
   const signed = (n: number) => (n > 0 ? `+${n}` : n < 0 ? `−${-n}` : '0');
   const points = o.bidder > 0 ? `<p class="pt-ask mt-1">Your team ${signed(o.us)}, their team ${signed(o.them)}</p>` : '';
-  if (!over) return `${cheer}<p class="pt-ask text-lg">${head}</p><p class="pt-sub">${sub}</p>${points}<div class="pt-acts">${btn('Next hand', 'next')}${reviewButton}</div>${reviewPrompt(s, screen.review)}`;
+  if (!over) return `<p class="pt-ask text-lg">${head}</p><p class="pt-sub">${sub}</p>${points}${reviewPrompt(s, screen.review)}`;
 
   const won = s.game.getWinner() === teamOf(s.me);
   const [a, b] = s.game.getScores();
   const [us, them] = teamOf(s.me) === 0 ? [a, b] : [b, a];
   return `<p class="pt-ask text-2xl">${won ? `You win ${us} to ${them}!` : `They win ${them} to ${us}`}</p>
-    ${cheer}<p class="pt-sub">${head}. ${sub}</p>
+    <p class="pt-sub">${head}. ${sub}</p>
     <p class="pt-sub mt-1">${whoWasWho(s)}</p>
-    <div class="pt-acts">${btn('Play again', 'again')}${reviewButton}${btn('Change the bots', 'setup', '', 'plain')}</div>
-    ${reviewPrompt(s, screen.review)}
-    ${screen.awards?.length ? `<div class="pt-awards">${screen.awards.map(generateAwardCardHTML).join('')}</div>` : ''}`;
+    ${reviewPrompt(s, screen.review)}`;
 }
 
 /** Reveals the bots after the game, which is when "surprise me" pays off. */
@@ -426,6 +432,7 @@ export function gameHtml(s: Session, screen: Screen): string {
     const shown = held ? now - gain : now;
     return `<div class="pt-score ${side}"><h2>${esc(s.game.state.teams[team])}</h2><b class="${scoreColor(shown)}"${!held && gain ? ` data-from="${now - gain}"` : ''}>${shown}</b></div>`;
   };
+  const awards = over && screen.awards?.length ? `<div class="pt-awards">${screen.awards.map(generateAwardCardHTML).join('')}</div>` : '';
   const panel = `<div class="pt-panel" aria-live="polite">${panelHtml(s, screen)}</div>${reportHtml(screen)}`;
   return `<div class="pt">
     <div class="pt-bar">
@@ -434,9 +441,9 @@ export function gameHtml(s: Session, screen: Screen): string {
         <button type="button" class="pt-menu" data-do="new">New game</button></div>
       ${score(1 - mine, 'them')}
     </div>
-    ${screen.review?.open && !screen.confirmingNew ? reviewHtml(s, screen.review) + reportHtml(screen) : `<div class="pt-play ${over ? 'over' : ''}">
-      <div class="pt-main">${over ? recapHtml(s) + panel : tableHtml(s, screen) + handHtml(s, screen)}</div>
-      <div class="pt-side">${over ? '' : panel}${historyCard(s, screen, held)}</div>
+    ${screen.review?.open && !screen.confirmingNew ? reviewHtml(s, screen.review) + reportHtml(screen) : `<div class="pt-play">
+      <div class="pt-main">${tableHtml(s, screen)}${handHtml(s, screen)}${awards}</div>
+      <div class="pt-side">${panel}${historyCard(s, screen, held)}</div>
     </div>`}
   </div>`;
 }

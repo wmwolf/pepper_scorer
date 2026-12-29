@@ -78,6 +78,8 @@ One person against three bots. Local only: never import Firebase or `game.ts` he
   "Sayonara!" in practice also needs a truly bulletproof stop (`isBulletproof` in `talk.ts`).
 - The "Game History" card is the scorer's: `src/lib/scoreLog.ts` draws it for both, and the newest-first setting is shared. The score
   card, card style and page width copy `game.astro` too, so change them together. Scores wait until the last trick has been shown.
+- The table is the same size at every moment, results included: its rows have fixed heights in `practice.css`. When a hand ends, the winning
+  cards lie over the middle of it (`recapHtml`) and the buttons take the place of my cards, so nothing jumps.
 - `history.ts` is the record of a hand (deal, scores before, every action; logged in `submit`), and packs it into a `PEP1.` code.
   `npm run sim:hand -- <code>` replays one with every seat's choices judged. Changing what an action holds means a new tag.
 - `review.ts` judges a choice against the hint by playing both out over deals that fit what THAT SEAT could see; `reviewView.ts` draws it.
