@@ -221,12 +221,16 @@ export type SeatView = Omit<HandState, 'hands' | 'passed' | 'discarded'> & {
 };
 
 export function viewFor(s: HandState, seat: number): SeatView {
-  const { hands, passed, discarded, ...open } = s;
   const isBidder = seat === s.bidder;
   const isPartner = s.bidder > 0 && seat === partnerOf(s.bidder);
+  // Field by field rather than spread: faster (this runs on every decision), and a new HandState field
+  // stays hidden until someone decides it is public.
   return {
-    ...open, seat, hand: hands[seat - 1],
-    passed: isPartner || (isBidder && s.exchanged) ? passed : null,
-    discarded: isBidder || (isPartner && s.exchanged) ? discarded : null,
+    seat, hand: s.hands[seat - 1],
+    passed: isPartner || (isBidder && s.exchanged) ? s.passed : null,
+    discarded: isBidder || (isPartner && s.exchanged) ? s.discarded : null,
+    dealer: s.dealer, pepper: s.pepper, bids: s.bids, bidder: s.bidder, level: s.level, trump: s.trump,
+    exchanged: s.exchanged, talk: s.talk, asked: s.asked, granted: s.granted, play: s.play,
+    speakers: s.speakers, tricks: s.tricks, trick: s.trick,
   };
 }

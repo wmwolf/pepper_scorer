@@ -190,5 +190,5 @@ describe('sim games', () => {
   it('tuned bots clearly beat the untuned first guess', () => {
     const r = playMatch(TUNED, FIRST_GUESS, { pairs: 600, seed: 7 });
     expect(r.winRate).toBeGreaterThan(0.55);
-  });
+  }, 30000); // 1,200 games: quick on a laptop, but CI took over 5 s
 });
