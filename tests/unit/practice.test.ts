@@ -126,7 +126,7 @@ describe('practice game', () => {
       for (const holding of [false, s.hand.tricks.length > 0 && s.hand.trick.length === 0]) {
         const screen: Screen = {
           holding, talk: NOTHING, hint: null, autoHints: false, notice: null, awards: null, confirmingNew: false,
-          settling: false, peeked: false, moved: null,
+          settling: false, peeked: false, moved: null, report: null, review: null,
         };
         const html = gameHtml(s, screen);
         expect(html).not.toMatch(/undefined|NaN|null|\[object/);
@@ -138,7 +138,7 @@ describe('practice game', () => {
   it('keeps my cards face down until I need them, and shows who won the bid', () => {
     const screen: Screen = {
       holding: false, talk: NOTHING, hint: null, autoHints: false, notice: null, awards: null, confirmingNew: false,
-      settling: false, peeked: false, moved: null,
+      settling: false, peeked: false, moved: null, report: null, review: null,
     };
     let down = 0;
     playThrough(5, s => {

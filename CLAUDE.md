@@ -73,7 +73,13 @@ One person against three bots. Local only: never import Firebase or `game.ts` he
 - Card hints use the solver, except when the bidder leads with no sure winner (`leadWithoutWinner`): it undervalues luring trumps out.
 - Call-outs: big fours and set double moons come from the hand string (`src/lib/callouts.ts`, shared with the scorer);
   "Sayonara!" in practice also needs a truly bulletproof stop (`isBulletproof` in `talk.ts`).
-- Not built yet: an after-hand review.
+- `history.ts` is the record of a hand (deal, scores before, every action; logged in `submit`), and packs it into a `PEP1.` code.
+  `npm run sim:hand -- <code>` replays one with every seat's choices judged. Changing what an action holds means a new tag.
+- `review.ts` judges a choice against the hint by playing both out over deals that fit what THAT SEAT could see; `reviewView.ts` draws it.
+  The review is the other exception to `viewFor`: once the hand is over, every card shows. Hindsight is one separate line, never a verdict.
+  It works for any seat, but the screen only asks about the person's (bots are next). Its unasked note is for `mistake`s only (a clear cost
+  in the chance of winning the game), never for a choice a hint suggested: keep it rare, or people will stop reading it.
+- "This looks wrong" (`report.ts`) copies the hand for debugging. It's temporary; the top of that file says what to remove.
 
 ### Bot Simulator (`src/sim/`: award QA, and the rules and bots behind practice mode)
 Deals real cards and plays full games/series through the production `GameManager`, to see how often each

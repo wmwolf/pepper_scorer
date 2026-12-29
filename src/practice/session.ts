@@ -11,11 +11,12 @@ import {
   act, handCode, nextDecision, partnerOf, startHand, teamOf, viewFor,
   type Action, type Decision, type HandState, type SeatView,
 } from '../sim/hand';
+import { newLog, replay, type HandLog } from './history';
 import {
   DEFAULT_CHOICES, STYLES, drawPlayer, isPlayer, makeBot, moodFor, type Choices, type Player, type StyleName,
 } from './table';
 
-const VERSION = 2;
+const VERSION = 3;
 /** Kept apart from the scorer's `currentGame`, so practising never disturbs a real game. */
 export const SAVE_KEY = 'practiceGame';
 
@@ -33,6 +34,10 @@ export interface Session {
   moods: StyleName[];
   /** Trump each bot had in mind when it bid. */
   plans: Plans;
+  /** This hand from the deal on. Null only in a game saved before there were logs, until the next deal. */
+  log: HandLog | null;
+  /** The hand before this one. */
+  before: HandLog | null;
 }
 
 /** `choices`: my partner, then the opponents on my left and right. */
@@ -45,7 +50,11 @@ export function newSession(rng: Rng = Math.random, choices: Choices = DEFAULT_CH
   const game = new GameManager(players, [team(1, 3), team(2, 4)]);
   const [partner, left, right] = choices.map(c => drawPlayer(c, rng));
   const bots = [1, 2, 3, 4].map(seat => [null, left, partner, right][(seat - me + 4) % 4]);
-  return { version: VERSION, me, game, bots, moods: moodsFor(bots, rng), hand: dealHand(game, me, rng), plans: {} };
+  const hand = dealHand(game, me, rng);
+  return {
+    version: VERSION, me, game, bots, moods: moodsFor(bots, rng), hand, plans: {},
+    log: newLog(hand, game.getScores()), before: null,
+  };
 }
 
 const moodsFor = (bots: Session['bots'], rng: Rng): StyleName[] =>
@@ -63,6 +72,8 @@ export function dealNext(s: Session, rng: Rng = Math.random): void {
   s.hand = dealHand(s.game, s.me, rng);
   s.moods = moodsFor(s.bots, rng);
   s.plans = {};
+  s.before = s.log;
+  s.log = newLog(s.hand, s.game.getScores());
 }
 
 /** 1-based number of the hand on the table, whether or not it has been scored. */
@@ -73,6 +84,7 @@ const botAt = (s: Session, seat: number, rng: Rng) => makeBot(s.bots[seat - 1]!,
 /** Apply anyone's action; a finished hand goes straight onto the score. */
 export function submit(s: Session, action: Action): void {
   act(s.hand, action);
+  s.log?.actions.push(action);
   if (!nextDecision(s.hand)) enterHand(s.game, handCode(s.hand));
 }
 
@@ -161,11 +173,14 @@ export function restore(json: string | null): Session | null {
   if (!json) return null;
   try {
     const raw = JSON.parse(json);
+    // Version 2 was the same without the logs.
+    if (raw?.version === 2) Object.assign(raw, { version: VERSION, log: null, before: null });
     if (raw?.version !== VERSION || ![1, 2, 3, 4].includes(raw.me)) return null;
     const s: Session = { ...raw, game: GameManager.fromJSON(JSON.stringify(raw.game)) };
     nextDecision(s.hand);
     if (!s.bots.every((b, i) => (i === s.me - 1 ? b === null : isPlayer(b))) || s.bots.length !== 4) return null;
     if (s.moods.length !== 4 || !s.moods.every(m => Object.hasOwn(STYLES, m) && m !== 'wildcard')) return null;
+    for (const log of [s.log, s.before]) if (log) replay(log);
     if (s.hand.hands.length !== 4 || s.game.state.players.length !== 4) return null;
     return s;
   } catch {

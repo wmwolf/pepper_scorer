@@ -5,6 +5,9 @@ import { nextDecision, type Action } from '../sim/hand';
 import { SUIT_OF } from '../sim/cards';
 import { NOTHING, announce, type Talk } from '../sim/talk';
 import { hint } from './hints';
+import { reportText } from './report';
+import { choices, judging, withEveryCardShowing } from './review';
+import type { Review } from './reviewView';
 import { gameHtml, sayonara, type Screen } from './render';
 import {
   SAVE_KEY, botMove, dealNext, myDecision, myView, newSession, onlyMove, restore, save, submit, type Session,
@@ -35,7 +38,7 @@ export function startPractice(): void {
   let pending: (() => void) | null = null;
   const screen: Screen = {
     holding: false, talk: { ...NOTHING }, hint: null, autoHints: store.get(HINTS_KEY) === 'on',
-    notice: null, awards: null, confirmingNew: false, settling: false, peeked: false, moved: null,
+    notice: null, awards: null, confirmingNew: false, settling: false, peeked: false, moved: null, report: null, review: null,
   };
 
   const draw = () => {
@@ -83,6 +86,7 @@ export function startPractice(): void {
     if (!d) {
       if (s.game.isGameComplete()) void showAwards();
       draw();
+      lookOver();
       return;
     }
     const forced = onlyMove(s);
@@ -106,7 +110,7 @@ export function startPractice(): void {
     const others = was !== null && was.seat !== s.me;
     const asksMe = myDecision(s) !== null && !onlyMove(s);
     Object.assign(screen, {
-      talk: { ...NOTHING }, hint: null, notice: null, holding: s.hand.tricks.length > before,
+      talk: { ...NOTHING }, hint: null, notice: null, report: null, holding: s.hand.tricks.length > before,
       settling: others && (was.kind === 'trump' || (was.kind === 'bid' && asksMe)), moved: was?.seat ?? null,
     });
     carryOn();
@@ -115,12 +119,17 @@ export function startPractice(): void {
 
   const giveHint = () => {
     const d = myDecision(s);
-    if (d) screen.hint = hint(d, myView(s), s.game.getScores());
+    if (!d) return;
+    screen.hint = hint(d, myView(s), s.game.getScores());
+    if (s.log && !s.log.hints.some(h => h.at === s.log!.actions.length)) {
+      s.log.hints.push({ at: s.log.actions.length, ...screen.hint });
+      store.set(SAVE_KEY, save(s));
+    }
   };
 
   const begin = (session: Session) => {
     s = session;
-    Object.assign(screen, { holding: false, talk: { ...NOTHING }, hint: null, notice: null, awards: null, confirmingNew: false, settling: false, peeked: false, moved: null });
+    Object.assign(screen, { holding: false, talk: { ...NOTHING }, hint: null, notice: null, awards: null, confirmingNew: false, settling: false, peeked: false, moved: null, report: null, review: null });
     start.hidden = true;
     root.hidden = false;
     carryOn();
@@ -141,6 +150,43 @@ export function startPractice(): void {
     } catch (error) {
       console.error('Could not load the awards:', error);
     }
+  };
+
+  /** Judge my choices in short bursts, so the screen never freezes. */
+  const lookOver = () => {
+    const { log } = s;
+    if (!log || screen.review || nextDecision(s.hand)) return;
+    const todo = choices(log, s.me);
+    const review: Review = { open: false, step: null, items: [], total: todo.length, perfect: withEveryCardShowing(log) };
+    screen.review = review;
+    let work: ReturnType<typeof judging> | null = null;
+    const next = () => {
+      if (screen.review !== review) return; // moved on to another hand
+      const end = performance.now() + 12;
+      while (performance.now() < end) {
+        if (!work) {
+          const at = todo.shift();
+          if (at === undefined) { draw(); return; }
+          work = judging(log, at);
+        }
+        const step = work.next();
+        if (step.done) { review.items.push(step.value); work = null; }
+      }
+      setTimeout(next, 10);
+    };
+    setTimeout(next, 300);
+  };
+
+  const copyReport = async () => {
+    const text = reportText(s);
+    try {
+      await navigator.clipboard.writeText(text);
+      screen.report = 'copied';
+    } catch {
+      screen.report = { text };
+    }
+    draw();
+    root.querySelector<HTMLTextAreaElement>('#pt-report')?.select();
   };
 
   let lastTap = 0;
@@ -164,7 +210,15 @@ export function startPractice(): void {
     switch (what) {
       case 'skip': pending?.(); return;
       case 'card': if (!screen.holding && !screen.confirmingNew) tapCard(Number(arg)); return;
-      case 'next': dealNext(s); screen.peeked = false; carryOn(); return;
+      case 'report': void copyReport(); return;
+      case 'next': dealNext(s); Object.assign(screen, { peeked: false, report: null, review: null }); carryOn(); return;
+      case 'review': case 'step':
+        lookOver();
+        if (!screen.review) return;
+        Object.assign(screen.review, { open: true, step: what === 'review' ? null : Math.min(Math.max(Number(arg), 0), s.log!.actions.length) });
+        draw();
+        return;
+      case 'review-close': if (screen.review) screen.review.open = false; draw(); return;
       case 'peek': screen.peeked = true; draw(); return;
       case 'again': begin(newSession(Math.random, readChoices(store.get(BOTS_KEY)))); return;
       case 'setup': setUp(); return;
