@@ -88,6 +88,18 @@ export const myDecision = (s: Session): Decision | null => {
   return d && d.seat === s.me ? d : null;
 };
 
+/**
+ * Do my cards stay face down for now? Until it's my turn to bid (or trump is called, in a pepper round),
+ * so that I watch the bidding rather than my hand.
+ */
+export function cardsDown(s: Session): boolean {
+  const h = s.hand;
+  const d = nextDecision(h);
+  if (!d || h.trump !== null) return false;
+  if (h.pepper) return h.bidder !== s.me;
+  return d.kind === 'bid' && d.seat !== s.me && !h.bids.some(b => b.seat === s.me);
+}
+
 /** The move to make for me when I have no choice: passing over a double moon, or my last card. */
 export function onlyMove(s: Session): Action | null {
   const d = myDecision(s);

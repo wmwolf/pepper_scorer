@@ -15,7 +15,7 @@ import { SUIT_WORDS } from './words';
 const HINTS_KEY = 'practiceHints';
 const BOTS_KEY = 'practiceBots';
 /** Milliseconds: long enough to follow, short enough not to drag. Tapping the table skips a wait. */
-const PACE = { card: 650, talk: 1300, other: 850, trick: 1500 };
+const PACE = { card: 650, talk: 1300, bid: 1300, other: 1000, called: 1800, trick: 1500, settle: 1100 };
 
 /** Storage can be full or blocked (private browsing); the game should carry on without it. */
 const store = {
@@ -35,7 +35,7 @@ export function startPractice(): void {
   let pending: (() => void) | null = null;
   const screen: Screen = {
     holding: false, picked: null, talk: { ...NOTHING }, hint: null, autoHints: store.get(HINTS_KEY) === 'on',
-    notice: null, awards: null, confirmingNew: false,
+    notice: null, awards: null, confirmingNew: false, settling: false, peeked: false, moved: null,
   };
 
   const draw = () => {
@@ -43,6 +43,7 @@ export function startPractice(): void {
     const focused = document.activeElement instanceof HTMLElement && root.contains(document.activeElement)
       ? document.activeElement.dataset : null;
     root.innerHTML = gameHtml(s, screen);
+    screen.moved = null; // so the next redraw doesn't replay the animation
     if (focused?.do) {
       const same = root.querySelector<HTMLElement>(`[data-do="${focused.do}"][data-arg="${focused.arg ?? ''}"]`)
         ?? root.querySelector<HTMLElement>('.pt-panel button, .pt-hand button');
@@ -66,6 +67,11 @@ export function startPractice(): void {
       wait(PACE.trick, () => { screen.holding = false; carryOn(); });
       return;
     }
+    if (screen.settling) {
+      draw();
+      wait(PACE.settle, () => { screen.settling = false; carryOn(); });
+      return;
+    }
     const d = nextDecision(s.hand);
     if (!d) {
       if (s.game.isGameComplete()) void showAwards();
@@ -80,15 +86,22 @@ export function startPractice(): void {
     }
     draw();
     const talked = s.hand.talk.length > 0 && s.hand.trick.length === 0 && s.hand.tricks.length === 0;
-    wait(talked ? PACE.talk : d.kind === 'card' ? PACE.card : PACE.other, () => {
+    const justCalled = s.hand.trump !== null && !s.hand.exchanged && d.kind === 'pass';
+    wait(talked ? PACE.talk : justCalled ? PACE.called : d.kind === 'card' ? PACE.card : d.kind === 'bid' || d.kind === 'trump' ? PACE.bid : PACE.other, () => {
       moved(() => (forced ? submit(s, forced) : botMove(s)));
     });
   };
 
   const moved = (move: () => void) => {
     const before = s.hand.tricks.length;
+    const was = nextDecision(s.hand);
     move();
-    Object.assign(screen, { picked: null, talk: { ...NOTHING }, hint: null, notice: null, holding: s.hand.tricks.length > before });
+    // Let the last bot's bid or trump call sink in before asking me anything.
+    const announced = (was?.kind === 'bid' || was?.kind === 'trump') && was.seat !== s.me;
+    Object.assign(screen, {
+      picked: null, talk: { ...NOTHING }, hint: null, notice: null, holding: s.hand.tricks.length > before,
+      settling: announced && myDecision(s) !== null && !onlyMove(s), moved: was?.seat ?? null,
+    });
     carryOn();
   };
   const mine = (action: Action) => moved(() => submit(s, action));
@@ -100,7 +113,7 @@ export function startPractice(): void {
 
   const begin = (session: Session) => {
     s = session;
-    Object.assign(screen, { holding: false, picked: null, talk: { ...NOTHING }, hint: null, notice: null, awards: null, confirmingNew: false });
+    Object.assign(screen, { holding: false, picked: null, talk: { ...NOTHING }, hint: null, notice: null, awards: null, confirmingNew: false, settling: false, peeked: false, moved: null });
     start.hidden = true;
     root.hidden = false;
     carryOn();
@@ -139,7 +152,8 @@ export function startPractice(): void {
     switch (what) {
       case 'skip': pending?.(); return;
       case 'card': if (!screen.holding && !screen.confirmingNew) tapCard(Number(arg)); return;
-      case 'next': dealNext(s); carryOn(); return;
+      case 'next': dealNext(s); screen.peeked = false; carryOn(); return;
+      case 'peek': screen.peeked = true; draw(); return;
       case 'again': begin(newSession(Math.random, readChoices(store.get(BOTS_KEY)))); return;
       case 'setup': setUp(); return;
       case 'new':
