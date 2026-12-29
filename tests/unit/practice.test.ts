@@ -125,7 +125,7 @@ describe('practice game', () => {
       s.game.state.players = s.game.state.players.map((n, i) => (i === s.me - 1 ? n : '<img src=x>'));
       for (const holding of [false, s.hand.tricks.length > 0 && s.hand.trick.length === 0]) {
         const screen: Screen = {
-          holding, talk: NOTHING, hint: null, autoHints: false, notice: null, awards: null, confirmingNew: false,
+          holding, talk: NOTHING, hint: null, autoHints: false, newestFirst: false, notice: null, awards: null, confirmingNew: false,
           settling: false, peeked: false, moved: null, just: null, report: null, review: null,
         };
         const html = gameHtml(s, screen);
@@ -137,7 +137,7 @@ describe('practice game', () => {
 
   it('keeps my cards face down until I need them, and shows who won the bid', () => {
     const screen: Screen = {
-      holding: false, talk: NOTHING, hint: null, autoHints: false, notice: null, awards: null, confirmingNew: false,
+      holding: false, talk: NOTHING, hint: null, autoHints: false, newestFirst: false, notice: null, awards: null, confirmingNew: false,
       settling: false, peeked: false, moved: null, just: null, report: null, review: null,
     };
     let down = 0;
@@ -163,13 +163,22 @@ describe('practice game', () => {
 
   it('counts scores up from what they were, once, and picks up only a finished trick', () => {
     const quiet: Screen = {
-      holding: false, talk: NOTHING, hint: null, autoHints: false, notice: null, awards: null, confirmingNew: false,
+      holding: false, talk: NOTHING, hint: null, autoHints: false, newestFirst: false, notice: null, awards: null, confirmingNew: false,
       settling: false, peeked: false, moved: null, just: null, report: null, review: null,
     };
     let counted = 0;
     playThrough(5, s => {
       const d = nextDecision(s.hand);
       expect(gameHtml(s, quiet)).not.toMatch(/data-from|pt-pickup/);
+      // The score waits until the last trick has been seen, in the score card and the history alike.
+      if (!d && s.hand.tricks.length === 6) {
+        const shown = (html: string) => [...html.matchAll(/<b[^>]*>(-?\d+)<\/b><\/div>/g)].slice(0, 2).map(m => Number(m[1]));
+        const o = outcome(s);
+        const [us, them] = shown(gameHtml(s, quiet));
+        const early = gameHtml(s, { ...quiet, holding: true });
+        expect(shown(early)).toEqual([us - o.us, them - o.them]);
+        expect(early.split('<tr').length).toBeLessThanOrEqual(gameHtml(s, quiet).split('<tr').length);
+      }
       if (d) {
         const picked = gameHtml(s, { ...quiet, just: 'trick' }).includes('pt-pickup');
         expect(picked).toBe(s.hand.tricks.length > 0 && s.hand.trick.length === 0);

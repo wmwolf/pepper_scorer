@@ -138,6 +138,10 @@ describe('hands reported as wrong', () => {
     expect([...cards('PEP1.140.24,17.fjxpkmstivnlcdoqhguwbear.-0--3un00100020puhxig')]).toEqual(['9S']);
   });
 
+  it('throws the ten from an ace, king and ten, not the king', () => {
+    expect([...cards('PEP1.441.7,-4.ndwxmuklrchvitjpsgbaoqef.3id00110011puvaik')]).toEqual(['10C']);
+  });
+
   it('passes rather than bid a 4 that hands them the game for one trick', () => {
     const { log } = decodeHand('PEP1.120.27,41.dvruclqbomjagwhxekfptins.0---1ue10100000puijfag');
     const h = replay(log, 0);
