@@ -1,0 +1,201 @@
+// Table decisions: what to bid, which trump to call, and the stay / ask / fold negotiation.
+//
+// A Strategy is a flat bag of thresholds on two quantities from evaluate.ts — `handTricks` for the
+// bidder and combined `stops` for the defenders. Every number was tuned by self-play tournaments
+// (docs/bot-strategy.md records the rounds). A Personality nudges those thresholds and blurs the
+// player's judgement, so a table of bots plays like people rather than like four copies of one bot.
+
+import { NO_TRUMP, TRUMPS, type Card, type Rng } from './cards';
+import type { BidValue } from '../lib/auction';
+import { handTricks, stops } from './evaluate';
+
+export const LEVELS: readonly BidValue[] = ['4', '5', '6', 'M', 'D'];
+export const BID_POINTS = [4, 5, 6, 7, 14];
+const CLUBS = 0;
+
+export interface Strategy {
+  /**
+   * Minimum value to bid 4 / 5 / 6 / moon / double moon with a trump suit. The first three are judged
+   * on the expected value after the exchange; moons on the six cards as they stand, which predicts a
+   * clean sweep much better.
+   */
+  bid: number[];
+  /** The same for no trump. */
+  bidNoTrump: number[];
+  /** Added to the thresholds when overcalling partner / an opponent, by the level on the table (4, 5); moons are not adjusted. */
+  overPartner: number[];
+  overOpponent: number[];
+  /** Added to a no-trump call's rating when choosing between it and a suit. */
+  noTrumpEdge: number;
+  /** Combined stops at which defenders simply play, by bid level, against a trump suit / no trump. */
+  stay: number[];
+  stayNoTrump: number[];
+  /** Combined stops at which they ask for 2 / 1 free tricks (4-bid) or 1 (5-bid). */
+  askTwo: number;
+  askOne: number;
+  askOneOnFive: number;
+  /** After a refusal: combined stops at which they play anyway, for a 4- and 5-bid. */
+  stayRefused: number[];
+  /** Bidder grants the ask when their final hand is worth at most this. */
+  grantTwo: number;
+  grantOne: number;
+  grantOneOnFive: number;
+  /** Score awareness (see the functions below). */
+  useScore: boolean;
+  /** How far to lower bidding thresholds when the opponents are one bid from winning. */
+  desperation: number;
+}
+
+export interface Personality {
+  name: string;
+  /** Tricks added to one's own view of a hand when bidding (positive = aggressive). */
+  bidding: number;
+  /** Extra for moon and double moon only. */
+  moons: number;
+  /** Extra for no trump calls. */
+  noTrump: number;
+  /** Tricks added to one's own stops (positive = stubborn defender). */
+  defending: number;
+  /** How much stronger a hand they will still grant free tricks with. */
+  generosity: number;
+  /** Standard deviation, in tricks, of misjudging a hand. */
+  noise: number;
+}
+
+export const STEADY: Personality = {
+  name: 'steady', bidding: 0, moons: 0, noTrump: 0, defending: 0, generosity: 0, noise: 0,
+};
+
+/** Scores from one team's point of view. */
+export interface Standing { us: number; them: number }
+
+const wins = (a: number, b: number): boolean => a >= 42 && a > b;
+
+/** Roughly normal noise, sd `sd`. */
+export function jitter(sd: number, rng: Rng): number {
+  if (sd === 0) return 0;
+  return sd * Math.sqrt(3) * ((rng() + rng() + rng() + rng()) - 2);
+}
+
+export interface Call { level: number; trump: number }
+
+/** Rate every trump call; returns the best with its adjusted value. */
+export function bestTrump(hand: Card[], s: Strategy, p: Personality, rng: Rng): { trump: number; value: number } {
+  let pick = { trump: 1, value: -Infinity, rating: -Infinity };
+  for (let t = 0; t < TRUMPS.length; t++) {
+    const value = handTricks(hand, t, false) + jitter(p.noise, rng);
+    let rating = value;
+    if (t === NO_TRUMP) rating += p.noTrump + s.noTrumpEdge;
+    if (rating > pick.rating) pick = { trump: t, value, rating };
+  }
+  return pick;
+}
+
+/**
+ * Bid or pass (null). `high` is the level already on the table (-1 = none) and `highIsPartner` says
+ * whose it is.
+ */
+export function chooseBid(
+  hand: Card[], high: number, highIsPartner: boolean, score: Standing,
+  s: Strategy, p: Personality, rng: Rng,
+): Call | null {
+  const { trump, value } = bestTrump(hand, s, p, rng);
+  const overcall = high >= 0 ? (highIsPartner ? s.overPartner : s.overOpponent)[high] ?? 0 : 0;
+  let shift = p.bidding;
+
+  if (s.useScore) {
+    // If the opponents' next made bid wins it for them, letting them have it is as bad as going set.
+    const bidWinsForThem = wins(score.them + 4, score.us);
+    if (bidWinsForThem && !(high >= 0 && highIsPartner)) shift += s.desperation;
+    // Partner already holds a bid that wins if made: leave it alone.
+    if (high >= 0 && highIsPartner && wins(score.us + BID_POINTS[high], score.them)) return null;
+  }
+
+  const thresholds = trump === NO_TRUMP ? s.bidNoTrump : s.bid;
+  const standing = handTricks(hand, trump, true) + (value - handTricks(hand, trump, false)); // same misjudgement
+  let level = -1;
+  for (let l = 0; l < LEVELS.length; l++) {
+    if ((l >= 3 ? standing + p.moons : value - overcall) + shift >= thresholds[l]) level = l;
+  }
+  if (level <= high) return null;
+  if (s.useScore) {
+    // Never bid more than it takes to win the game.
+    for (let l = high + 1; l < level; l++) {
+      if (wins(score.us + BID_POINTS[l], score.them)) { level = l; break; }
+    }
+  }
+  return { level, trump };
+}
+
+/** What a defender announces: their stops to the nearest half ("one on and one long off"). */
+export function announcedStops(hand: Card[], trump: number, p: Personality, rng: Rng): number {
+  const v = stops(hand, trump) + p.defending / 2 + jitter(p.noise, rng);
+  return Math.max(0, Math.round(v * 2) / 2);
+}
+
+export interface Settlement {
+  play: boolean;
+  /** Free tricks granted on a fold. */
+  free: number;
+  /** What was asked for, whether or not it was granted. */
+  asked: number;
+}
+
+/** Stay, ask or fold. `bidderHolds` is the bidder's valuation of their final hand. */
+export function negotiate(
+  level: number, trump: number, combinedStops: number, bidderHolds: number,
+  defenders: Standing, d: Strategy, b: Strategy,
+): Settlement {
+  const points = BID_POINTS[level];
+  const foldLoses = (free: number) => wins(defenders.them + points, defenders.us + free);
+  const freeWins = (free: number) => wins(defenders.us + free, defenders.them + points);
+  if (trump === CLUBS) return { play: true, free: 0, asked: 0 };
+  // Folding would hand over the game: play, whatever we hold.
+  if (d.useScore && foldLoses(0) && foldLoses(level === 0 ? 2 : level === 1 ? 1 : 0)) {
+    return { play: true, free: 0, asked: 0 };
+  }
+  const stay = (trump === NO_TRUMP ? d.stayNoTrump : d.stay)[level];
+  if (combinedStops >= stay) return { play: true, free: 0, asked: 0 };
+
+  let asked = 0;
+  if (level === 0) asked = combinedStops >= d.askTwo ? 2 : combinedStops >= d.askOne ? 1 : 0;
+  if (level === 1) asked = combinedStops >= d.askOneOnFive ? 1 : 0;
+  if (asked > 0) {
+    const limit = level === 1 ? b.grantOneOnFive : asked === 2 ? b.grantTwo : b.grantOne;
+    let granted = bidderHolds <= limit;
+    if (b.useScore) {
+      if (freeWins(asked)) granted = false;
+      else if (foldLoses(asked)) granted = true; // points on the board that win the game
+    }
+    if (granted) return { play: false, free: asked, asked };
+    if (combinedStops >= d.stayRefused[level]) return { play: true, free: 0, asked };
+  }
+  if (d.useScore && foldLoses(0)) return { play: true, free: 0, asked };
+  return { play: false, free: 0, asked };
+}
+
+/** Round 0: thresholds as an experienced player might guess them. Kept as the yardstick for TUNED. */
+export const FIRST_GUESS: Strategy = {
+  bid: [4, 5, 5.75, 5.25, 6],
+  bidNoTrump: [4, 5, 5.75, 5.25, 6],
+  overPartner: [0, 0], overOpponent: [0, 0], noTrumpEdge: 0,
+  stay: [2.5, 2, 1.5, 1.5, 1.5],
+  stayNoTrump: [2.5, 2, 1.5, 1.5, 1.5],
+  askTwo: 2, askOne: 1, askOneOnFive: 1,
+  stayRefused: [1.5, 1.5],
+  grantTwo: 4, grantOne: 5, grantOneOnFive: 5,
+  useScore: false, desperation: 0,
+};
+
+/** The result of the tuning rounds in docs/bot-strategy.md. Beats FIRST_GUESS two games in three. */
+export const TUNED: Strategy = {
+  bid: [3.85, 4.75, 5.75, 5, 5.75],
+  bidNoTrump: [3.9, 4.7, 5.9, 4.75, 5.6],
+  overPartner: [-0.1, 0], overOpponent: [-0.3, -0.9], noTrumpEdge: 0.6,
+  stay: [1.5, 1.5, 1, 1.5, 1],
+  stayNoTrump: [1.5, 1.5, 1, 2, 1.5],
+  askTwo: 1, askOne: 0.5, askOneOnFive: 0.5,
+  stayRefused: [1, 1.5],
+  grantTwo: 4, grantOne: 4.25, grantOneOnFive: 4.25,
+  useScore: true, desperation: 0.6,
+};

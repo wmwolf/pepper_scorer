@@ -30,6 +30,7 @@ Cloud features need Firebase env vars — copy `.env.example` to `.env` and fill
 | `npm run typecheck` | `tsc --noEmit` |
 | `npm run lint` | ESLint over `src/**/*.ts` |
 | `npm run test:run` | Unit + integration tests (Vitest) |
+| `npm run sim:awards` | Simulate bot games and report how often each award is earned ([details](./docs/bot-strategy.md)) |
 | `npm run test:emulator` | Firebase emulator tests (rules + wiring; needs Java) |
 | `npm run dev:emulator` | Dev server against local Firebase emulators (multiplayer testing) |
 

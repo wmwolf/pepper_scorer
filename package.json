@@ -12,6 +12,8 @@
     "test:run": "vitest run",
     "test:emulator": "firebase emulators:exec --only auth,database --project demo-pepper \"vitest run --config vitest.emulator.config.ts\"",
     "dev:emulator": "firebase emulators:exec --only auth,database $([ -d ./emulator-data ] && echo --import=./emulator-data) --export-on-exit=./emulator-data \"PUBLIC_FIREBASE_EMULATOR=true ./node_modules/.bin/astro dev\"",
+    "sim:awards": "vite-node scripts/sim/awards.ts",
+    "sim:match": "vite-node scripts/sim/match.ts",
     "typecheck": "tsc --noEmit",
     "lint": "eslint src/**/*.ts"
   },
@@ -32,6 +34,7 @@
     "jsdom": "^29.1.1",
     "typescript": "^5.7.2",
     "typescript-eslint": "^8.26.1",
+    "vite-node": "^3.2.4",
     "vitest": "^3.2.4"
   }
 }

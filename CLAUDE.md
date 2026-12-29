@@ -57,6 +57,16 @@ by **weighted-random among the ELIGIBLE** ones (`AWARD_WEIGHTS` favors rarer/not
 and every refresh — shows the SAME awards while different games vary. Do NOT reintroduce the old
 "first-eligible-per-bucket, then break" walk — it structurally starved most awards.
 
+### Bot Simulator (`src/sim/`, QA only — nothing in the app imports it)
+Deals real cards and plays full games/series through the production `GameManager`, to see how often each
+award fires. Strategy, tuning history and award findings are in `docs/bot-strategy.md`.
+- `strategy.ts` (`TUNED` thresholds, bidding, negotiation), `evaluate.ts` (hand value / stops),
+  `cardplay.ts` (tricks), `personalities.ts` (who is at the table), `awardReport.ts` (the report).
+- Changing an award's rule means updating its `METRICS` entry in `awardReport.ts`;
+  `sim-award-report.test.ts` fails if they drift.
+- `tests/helpers/randomGames.ts` is the older outcome-sampling generator. It still backs the reachability
+  tests (it hits rare awards more often); use the simulator for realistic rates.
+
 ## Commands
 - `npm install` — install dependencies
 - `npm run dev` — dev server at localhost:4321 (DO NOT run — the dev server is always running)
@@ -64,6 +74,8 @@ and every refresh — shows the SAME awards while different games vary. Do NOT r
 - **Before committing, run all three:** `npm run typecheck && npm run lint && npm run test:run`
   (types via `tsc --noEmit`, ESLint on `src/**/*.ts`, full unit+integration suite via `vitest run`).
   Watch for: unused vars, possibly-undefined property/array access, missing type annotations.
+- `npm run sim:awards` — award earn rates over simulated games (`-- --help` for options); `npm run sim:match` —
+  A/B test a bot strategy change.
 - `npm run test:emulator` — Firebase rules/wiring tests (needs Java; see `FIREBASE_NOTES.md`).
 
 ## Testing
