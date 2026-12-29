@@ -29,10 +29,10 @@ const TRUMP_KING = [0, 0, 0.1, 0.5];
 const TRUMP_QUEEN = [0, 0, 0, 0.3, 0.6];
 const SIDE_ACE = [0, 1, 0.9, 0.65, 0.35, 0.2, 0.2];
 const SIDE_KING = [0, 0.05, 0.7, 0.25, 0.1, 0.1, 0.1];
-const SIDE_QUEEN = [0, 0, 0, 0.1, 0.1, 0.1, 0.1];
+const SIDE_QUEEN = [0, 0, 0, 0.35, 0.1, 0.1, 0.1];
 const NT_ACE = [0, 1, 1, 0.9, 0.65, 0.5, 0.5];
 const NT_KING = [0, 0.2, 0.8, 0.4, 0.2, 0.2, 0.2];
-const NT_QUEEN = [0, 0, 0.05, 0.15, 0.2, 0.2, 0.2];
+const NT_QUEEN = [0, 0, 0.05, 0.4, 0.2, 0.2, 0.2];
 
 const confidence = (suit: number[], ace: number[], king: number[], queen: number[]): number => {
   const table = suit[0] === ACE ? ace : suit[0] === KING ? king : suit[0] === QUEEN ? queen : null;

@@ -101,6 +101,41 @@ describe('sim hand judgement', () => {
     expect(heuristicPlayer(view([[1, D], [2, D]]))).toBe(parseCard('QD'));
   });
 
+  describe('plays the way Bill does', () => {
+    /** `gone` are cards already played; `table` is [player, card], where player 0 is the bidder. */
+    const play = (trump: number, me: number, hand: string, gone: string, table: Array<[number, string]> = []) => {
+      const mine = parseHand(hand);
+      const trick = table.map(([player, card]) => ({ player, card: parseCard(card) }));
+      const seen = new Uint8Array(24);
+      for (const c of [...mine, ...(gone ? parseHand(gone) : []), ...trick.map(t => t.card)]) seen[c] = 1;
+      return heuristicPlayer({ trump, me, hand: mine, trick, seen, voids: [0, 1, 2].map(() => new Uint8Array(4)), tricksWon: [0, 0, 0] });
+    };
+
+    it('lures out the right bower and keeps the left to get back in', () => {
+      expect(play(H, 0, 'JD AH 10H AS 9C 9D', '')).toBe(parseCard('AH'));
+      expect(play(H, 0, 'JH AH 10H AS 9C 9D', '')).toBe(parseCard('JH'));
+    });
+
+    it('leads the top trump on defense', () => {
+      expect(play(H, 1, 'JH 9H AS KC 9D', '9S')).toBe(parseCard('JH'));
+    });
+
+    it('trumps in low when the last player probably has to follow, and high when they might not', () => {
+      expect(play(H, 0, 'JH 9H AS KS 9C', '10C', [[2, 'AD']])).toBe(parseCard('9H'));
+      expect(play(H, 0, 'JH 9H', 'KD QD 10D 9D 9S 10S QS KS AS 9C 10C QC KC', [[2, 'AD']])).toBe(parseCard('JH'));
+    });
+
+    it('throws from the long suit rather than unguarding a king', () => {
+      expect(play(D, 1, 'KH QH 9H KS 9S', '9D', [[2, '10D'], [0, 'AD']])).toBe(parseCard('9H'));
+    });
+
+    it('stops guarding a queen three deep once the ten is gone', () => {
+      const table: Array<[number, string]> = [[2, 'QD'], [0, 'AD']];
+      expect(play(NO_TRUMP, 1, 'QH JH 9H 10C', '9D 10D', table)).toBe(parseCard('10C'));
+      expect(play(NO_TRUMP, 1, 'QH JH 9H 10C', '9D 10H', table)).toBe(parseCard('9H')); // only the ace and king are left
+    });
+  });
+
   it('never bids on a suit without a bower unless the game is nearly lost', () => {
     const rng = seededRng(5);
     let desperate = 0;
