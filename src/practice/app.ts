@@ -46,6 +46,7 @@ export function startPractice(): void {
   const root = document.getElementById('practice-game');
   const startHints = document.getElementById('practice-start-hints') as HTMLInputElement | null;
   if (!start || !root) return;
+  const newButtons = Array.from(document.querySelectorAll<HTMLElement>('.nav-new-practice'));
   const selects = Array.from(start.querySelectorAll<HTMLSelectElement>('select[data-bot]'));
 
   let s: Session;
@@ -149,6 +150,7 @@ export function startPractice(): void {
     Object.assign(screen, { holding: false, talk: { ...NOTHING }, hint: null, notice: null, awards: null, confirmingNew: false, settling: false, peeked: false, moved: null, just: null, report: null, review: null });
     start.hidden = true;
     root.hidden = false;
+    for (const b of newButtons) b.classList.remove('hidden');
     carryOn();
   };
 
@@ -295,8 +297,16 @@ export function startPractice(): void {
     if (startHints) startHints.checked = screen.autoHints;
     root.hidden = true;
     start.hidden = false;
+    for (const b of newButtons) b.classList.add('hidden');
   };
 
+  for (const b of newButtons) {
+    b.addEventListener('click', () => {
+      document.getElementById('mobile-menu')?.classList.add('hidden');
+      press('new', '');
+      root.querySelector('.pt-panel')?.scrollIntoView({ block: 'nearest' }); // where it asks if I'm sure
+    });
+  }
   document.getElementById('practice-surprise')?.addEventListener('click', () => {
     for (const el of selects) el.value = 'surprise';
   });

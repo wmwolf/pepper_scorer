@@ -13,10 +13,11 @@
 .pt-score h2 { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: .875rem; font-weight: 500; }
 .pt-score b { display: block; font-size: 1.5rem; font-weight: 700; font-variant-numeric: tabular-nums; }
 .pt-now { display: flex; flex-direction: column; align-items: center; font-size: .875rem; color: #4b5563; }
-.pt-menu { padding: .15rem .6rem; border-radius: .375rem; color: #1d4ed8; white-space: nowrap; }
-.pt-menu:hover { background: #dbeafe; }
+.pt-now p { max-width: 100%; white-space: nowrap; }
+.pt-status { font-size: 1rem; font-weight: 500; color: #374151; }
+.pt-dealt { display: none; }
 
-/* The table and my cards; then what to do, and the history */
+/* The table, my cards and what to do; then the history */
 :is(.pt-play, .pt-main, .pt-side) { display: flex; flex-direction: column; gap: .5rem; min-width: 0; }
 .pt-play > div { width: 100%; }
 
@@ -28,9 +29,7 @@
 }
 .pt-info { grid-area: info; display: flex; justify-content: space-between; gap: .5rem; font-size: .85rem; white-space: nowrap; }
 .pt-info > :first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-.pt-info > :last-child:not(:first-child) { position: relative; text-align: right; }
-/* Hangs in the empty corner beside my partner, so the table is no taller. */
-.pt-pile { position: absolute; top: 100%; right: 0; display: flex; gap: .15rem; margin-top: .2rem; }
+.pt-pile { display: flex; align-items: center; gap: .15rem; }
 .pt-pile i { width: .6rem; height: .75rem; border-radius: .12rem; border: 1px solid rgb(255 255 255 / .45); }
 .pt-pile i.b { background: #fbbf24; border-color: #fbbf24; }
 .pt-pile i.d { background: #fff; border-color: #fff; }
@@ -202,10 +201,10 @@ html.dark .pt-report textarea { background: #111827; color: #e5e7eb; }
 /* Dark mode. Playing cards stay white, like real ones. */
 html.dark :is(.pt-bar, .pt-panel) { background: #1f2937; color: #e5e7eb; }
 html.dark .pt-now { color: #b8c0cb; }
+html.dark .pt-status { color: #d1d5db; }
 html.dark .pt-ask { color: #f3f4f6; }
 html.dark :is(.pt-sub, .pt-foot) { color: #b8c0cb; }
-html.dark :is(.pt-menu, .pt-link) { color: #93c5fd; }
-html.dark .pt-menu:hover { background: #1e3a5f; }
+html.dark .pt-link { color: #93c5fd; }
 html.dark .pt { --felt: radial-gradient(ellipse at 50% 45%, #155c3d, #0f4a31 55%, #0a3522); }
 html.dark .pc { background: #f3f4f6; }
 html.dark .pc.trump { background: #fde68a; }
@@ -228,31 +227,37 @@ html.dark .pt-talk button.some b { color: #93c5fd; }
   .pt-awards { order: 1; }
   .pt-history { order: 2; }
 }
-/* Wide screens: the scorer's width and columns, with the panel and history beside the table. */
+/* Wide screens: the scorer's width and columns, with the history on the right. On a short screen the cards
+   shrink, so that the panel under them stays in view. */
 @media (min-width: 900px) and (min-height: 501px) {
-  .pt { --card-w: 5rem; max-width: 70rem; gap: 1rem; }
+  .pt { --card-w: clamp(3.5rem, 9.5vh, 5rem); max-width: 70rem; gap: .75rem; }
+  .pt-trick { --card-w: clamp(3.1rem, 7.4vh, 4.4rem); }
+  .pt-won .pc { --card-w: 3rem; }
   .pt-play { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 1rem; align-items: start; }
-  .pt-side { gap: 1rem; }
-  .pt-bar { padding: .75rem 1.5rem; }
-  .pt-score h2 { font-size: 1.125rem; }
+  .pt-hand { padding-top: .25rem; min-height: calc(var(--card-w) * 1.36 + .25rem); }
+  .pt-bar { padding: .5rem 1.5rem; }
+  .pt-score h2, .pt-status { font-size: 1.125rem; }
   .pt-score b { font-size: 1.875rem; }
   .pt-now { font-size: 1rem; }
-  .pt-panel { padding: 1rem 1.5rem; min-height: 10rem; }
+  .pt-dealt { display: inline; }
   .pt-history { padding: 1.5rem; }
+  .pt-stops { display: flex; justify-content: center; align-items: center; gap: 1rem; margin-top: .5rem; }
+  .pt-stops > * { margin: 0; }
+  .pt-talk { grid-auto-columns: 5.5rem; }
 }
 /* Landscape phones */
 @media (max-height: 500px) and (orientation: landscape) {
   .pt { --card-w: min(7.4vw, 3.6rem); }
   .pt-trick { --card-w: min(5.6vw, 2.7rem); }
-  .pt-play { display: grid; grid-template-columns: minmax(0, 1fr) minmax(15rem, 40%); grid-template-rows: auto 1fr; align-items: start; }
-  .pt-side { display: contents; }
-  .pt-main { grid-row: 1 / span 2; }
-  .pt-side > * { grid-column: 2; }
-  .pt-side > .pt-history { grid-column: 1 / -1; }
+  .pt-play { display: grid; grid-template-columns: minmax(0, 1fr) minmax(15rem, 40%); align-items: start; }
+  :is(.pt-main, .pt-side) { display: contents; }
+  :is(.pt-table, .pt-hand) { grid-column: 1; }
+  .pt-panel { grid-area: 1 / 2 / span 2; }
+  .pt-play > div > :is(.pt-foot, .pt-report, .pt-awards, .pt-history) { grid-column: 1 / -1; }
   .pt-hand { padding-top: .3rem; }
   :is(.pt-score, .pt-now) { display: flex; flex-direction: row; align-items: baseline; gap: .5rem; }
   .pt-score.them { justify-content: flex-end; }
   .pt-score b { font-size: 1.125rem; }
 }
-@media (max-width: 380px) { .pt-bar { padding-inline: .5rem; } .pt-score h2 { font-size: .75rem; } }
+@media (max-width: 380px) { .pt-bar { padding-inline: .5rem; } .pt-score h2 { font-size: .75rem; } .pt-status { font-size: .8rem; } }
 @media (prefers-reduced-motion: reduce) { .pt * { animation: none !important; transition: none !important; } }

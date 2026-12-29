@@ -77,7 +77,8 @@ One person against three bots. Local only: never import Firebase or `game.ts` he
 - Call-outs: big fours and set double moons come from the hand string (`src/lib/callouts.ts`, shared with the scorer);
   "Sayonara!" in practice also needs a truly bulletproof stop (`isBulletproof` in `talk.ts`).
 - The "Game History" card is the scorer's: `src/lib/scoreLog.ts` draws it for both, and the newest-first setting is shared. The score
-  card, card style and page width copy `game.astro` too, so change them together. Scores wait until the last trick has been shown.
+  card, card style and page width copy `game.astro` too, so change them together. The card
+  carries the bid and trump; "New game" is in the navbar (`compact` in `navbar-with-pattern.astro`, run by `app.ts`). Scores wait until the last trick has been shown.
 - The table is the same size at every moment, results included: its rows have fixed heights in `practice.css`. When a hand ends, the winning
   cards lie over the middle of it (`recapHtml`) and the buttons take the place of my cards, so nothing jumps.
 - `history.ts` is the record of a hand (deal, scores before, every action; logged in `submit`), and packs it into a `PEP1.` code.
