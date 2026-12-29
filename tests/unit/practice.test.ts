@@ -169,4 +169,19 @@ describe('practice game', () => {
     expect(h.text).toContain('With no trump');
     expect(h.text).toContain('a lot of hearts, but neither bower');
   });
+
+  it('describes stops the way players do', () => {
+    const talkHint = (cards: string) => {
+      const mine = parseHand(cards);
+      const rest = Array.from({ length: 24 }, (_, c) => c).filter(c => !mine.includes(c));
+      const hand = startHand(4, false, [rest.slice(0, 6), mine, rest.slice(6, 12), rest.slice(12)]);
+      act(hand, { kind: 'bid', level: 4 }); // a double moon has no exchange
+      for (let i = 0; i < 3; i++) act(hand, { kind: 'bid', level: null });
+      act(hand, { kind: 'trump', trump: 2 });
+      return hint(nextDecision(hand)!, viewFor(hand, 2), [0, 0], () => 0.5).text;
+    };
+    expect(talkHint('KH 9H AD 10D 9D QC')).toBe(
+      'Say "one off and one long off." The ace of diamonds, three deep, is one long off and the king of hearts, guarded, is one off.');
+    expect(talkHint('JS 9S 9H 9D 10D QC')).toBe('Say "one on." The right bower (jack of spades) is one on.');
+  });
 });

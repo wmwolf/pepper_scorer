@@ -38,6 +38,8 @@ export interface HandState {
   /** Free tricks asked for (0 = did not ask), and whether the bidder granted them. */
   asked: number;
   granted: boolean | null;
+  /** The bidder has already refused two; `asked` is now the follow-up request for one. */
+  refusedTwo?: boolean;
   /** null until the defenders settle it. */
   play: boolean | null;
   /** Seats that settle stay / ask / fold when their team defends; otherwise the bidder's left does. */
@@ -54,7 +56,7 @@ export type Action =
   | { kind: 'talk'; talk: Talk }
   | { kind: 'defend'; choice: 'play' | 'fold' | 'ask'; tricks?: number }
   | { kind: 'grant'; yes: boolean }
-  | { kind: 'refused'; choice: 'play' | 'fold' }
+  | { kind: 'refused'; choice: 'play' | 'fold' | 'ask' }
   | { kind: 'card'; card: Card };
 
 export type Decision =
@@ -67,7 +69,8 @@ export type Decision =
   /** How many free tricks may be asked for: up to 2 on a 4, 1 on a 5, none above. */
   | { kind: 'defend'; seat: number; maxAsk: number }
   | { kind: 'grant'; seat: number; tricks: number }
-  | { kind: 'refused'; seat: number }
+  /** Turned down. After asking for two they may still ask for one. */
+  | { kind: 'refused'; seat: number; maxAsk: number }
   | { kind: 'card'; seat: number; cards: Card[] };
 
 export const teamOf = (seat: number): number => (seat - 1) % 2;
@@ -116,7 +119,7 @@ export function nextDecision(s: HandState): Decision | null {
       return { kind: 'defend', seat: speakerFor(s), maxAsk: s.level === FOUR ? 2 : s.level === FIVE ? 1 : 0 };
     }
     if (s.granted === null) return { kind: 'grant', seat: s.bidder, tricks: s.asked };
-    return { kind: 'refused', seat: speakerFor(s) };
+    return { kind: 'refused', seat: speakerFor(s), maxAsk: s.asked === 2 ? 1 : 0 };
   }
   if (!s.play || s.tricks.length === HAND_SIZE) return null;
   const order = [s.bidder, ...defendersOf(s.bidder)];
@@ -172,6 +175,13 @@ export function act(s: HandState, action: Action): void {
       if (action.yes) s.play = false;
       break;
     case 'refused':
+      if (action.choice === 'ask') {
+        if (d.kind !== 'refused' || d.maxAsk < 1) refuse('nothing left to ask for');
+        s.asked = 1;
+        s.granted = null;
+        s.refusedTwo = true;
+        break;
+      }
       s.play = action.choice === 'play';
       break;
   }
@@ -230,7 +240,7 @@ export function viewFor(s: HandState, seat: number): SeatView {
     passed: isPartner || (isBidder && s.exchanged) ? s.passed : null,
     discarded: isBidder || (isPartner && s.exchanged) ? s.discarded : null,
     dealer: s.dealer, pepper: s.pepper, bids: s.bids, bidder: s.bidder, level: s.level, trump: s.trump,
-    exchanged: s.exchanged, talk: s.talk, asked: s.asked, granted: s.granted, play: s.play,
+    exchanged: s.exchanged, talk: s.talk, asked: s.asked, granted: s.granted, refusedTwo: s.refusedTwo, play: s.play,
     speakers: s.speakers, tricks: s.tricks, trick: s.trick,
   };
 }

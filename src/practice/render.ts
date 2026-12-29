@@ -77,7 +77,7 @@ export function saying(h: HandState): Record<number, { text: string; quiet?: boo
   for (const t of h.talk) said[t.seat] = { text: say(t.talk) };
   if (h.talk.length < 2) return said;
   const defender = h.speakers.find(x => teamOf(x) !== teamOf(h.bidder)) ?? seatAfter(h.bidder, 1);
-  if (h.asked > 0) said[defender] = { text: `Give us ${NUMBER_WORDS[h.asked]}?` };
+  if (h.asked > 0) said[defender] = { text: h.refusedTwo ? 'Just one, then?' : `Give us ${NUMBER_WORDS[h.asked]}?` };
   if (h.granted !== null) said[h.bidder] = { text: h.granted ? `OK, take ${NUMBER_WORDS[h.asked]}.` : 'No.' };
   if (h.play !== null && !h.granted) said[defender] = { text: h.play ? 'We\'ll play.' : 'We fold.' };
   return said;
@@ -221,8 +221,10 @@ function decisionHtml(s: Session, d: Decision, screen: Screen): string {
       return ask(`They'll fold if you give them ${plural(d.tricks, 'trick')}`, `You'd score ${[4, 5][h.level]} and they'd score ${d.tricks}.`) + acts(
         btn('Agree', 'grant', 'yes', t(tip?.kind === 'grant' && tip.yes)) + btn('Refuse', 'grant', 'no', `plain ${t(tip?.kind === 'grant' && !tip.yes)}`));
     case 'refused':
-      return ask(`${nameOf(s, h.bidder)} said no. Play or fold?`) + acts(
+      return ask(`${nameOf(s, h.bidder)} said no. ${d.maxAsk > 0 ? 'What now?' : 'Play or fold?'}`,
+        d.maxAsk > 0 ? 'You can still ask for one.' : '') + acts(
         btn('Play', 'refused', 'play', t(tip?.kind === 'refused' && tip.choice === 'play'))
+        + (d.maxAsk > 0 ? btn('Ask for one', 'refused', 'ask', t(tip?.kind === 'refused' && tip.choice === 'ask')) : '')
         + btn('Fold', 'refused', 'fold', `plain ${t(tip?.kind === 'refused' && tip.choice === 'fold')}`));
     case 'card': {
       if (h.trick.length === 0) return ask('Your lead', exchangeNote(s) || 'Play any card.');

@@ -5,7 +5,7 @@ import { heuristicPlayer, type CardPlayer, type PlayView } from './cardplay';
 import { chooseDiscard, choosePass, handTricks } from './evaluate';
 import { defendersOf, partnerOf, teamOf, type Action, type Decision, type SeatView } from './hand';
 import {
-  bestTrump, chooseBid, defend, facingDefeat, grants, jitter, playsAfterRefusal,
+  asksAgain, bestTrump, chooseBid, defend, facingDefeat, grants, jitter, playsAfterRefusal,
   type Personality, type Standing, type Strategy,
 } from './strategy';
 import { announce, hear } from './talk';
@@ -73,6 +73,7 @@ export function decide(
       return { kind: 'grant', yes: grants(view.level, d.tricks, holds, score, strategy) };
     }
     case 'refused': {
+      if (d.maxAsk > 0 && asksAgain(view.level, heardStops(view), score, strategy)) return { kind: 'refused', choice: 'ask' };
       const plays = playsAfterRefusal(view.level, heardStops(view) + personality.defending / 2, score, strategy);
       return { kind: 'refused', choice: plays ? 'play' : 'fold' };
     }
