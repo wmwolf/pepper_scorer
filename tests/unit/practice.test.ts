@@ -125,7 +125,7 @@ describe('practice game', () => {
       s.game.state.players = s.game.state.players.map((n, i) => (i === s.me - 1 ? n : '<img src=x>'));
       for (const holding of [false, s.hand.tricks.length > 0 && s.hand.trick.length === 0]) {
         const screen: Screen = {
-          holding, picked: null, talk: NOTHING, hint: null, autoHints: false, notice: null, awards: null, confirmingNew: false,
+          holding, talk: NOTHING, hint: null, autoHints: false, notice: null, awards: null, confirmingNew: false,
           settling: false, peeked: false, moved: null,
         };
         const html = gameHtml(s, screen);
@@ -137,7 +137,7 @@ describe('practice game', () => {
 
   it('keeps my cards face down until I need them, and shows who won the bid', () => {
     const screen: Screen = {
-      holding: false, picked: null, talk: NOTHING, hint: null, autoHints: false, notice: null, awards: null, confirmingNew: false,
+      holding: false, talk: NOTHING, hint: null, autoHints: false, notice: null, awards: null, confirmingNew: false,
       settling: false, peeked: false, moved: null,
     };
     let down = 0;

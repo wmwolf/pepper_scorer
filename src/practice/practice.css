@@ -84,7 +84,6 @@
 .pt-hand button.pc:not(.no):hover { translate: 0 -.25rem; }
 .pt-hand .pc.no { background: #d1d5db; color: #6b7280; }
 .pt-hand .pc.no.red { color: #b06a6a; }
-.pt-hand .pc.picked { translate: 0 -.6rem; box-shadow: 0 0 0 3px #2563eb; }
 .pt-hand .pc.tip { box-shadow: 0 0 0 3px #f59e0b; }
 .pt-hand .pc.gift { box-shadow: 0 0 0 3px #10b981; }
 
