@@ -12,11 +12,10 @@ npm run sim:match -- '{"stay":[2,2,1.5,1.5,1]}'      # does a strategy change wi
 
 ## Rules the bots assume
 
-The written rules leave these open. If your table does it differently, tell the bots, because each
-affects the numbers:
+The card exchange happens **before** negotiation, so the bidder knows their final hand when asked for free
+tricks (confirmed, and now stated in the rules). The written rules leave these open; if your table does it
+differently, tell the bots, because each affects the numbers:
 
-- The card exchange happens **before** negotiation, so the bidder knows their final hand when asked for
-  free tricks.
 - Defenders announce honest stops, to the nearest half, and decide on the total.
 - A granted ask ends the hand. After a refusal, defenders may still play or fold.
 - A tie at 42 or more plays on with normal bidding.
@@ -66,13 +65,39 @@ Average gain over passing, in net points (us minus them), as opening bidder with
 
 - **Don't raise partner without the hand for it.** Raising their 5 to 6 on a value of 4.5 costs 5 points.
 - **Do compete with opponents.** Take a 5 over their 4 from 4.45, and a 6 over their 5 from 4.85.
-- **A 6 is almost only a competing bid.** Hands good enough to open 6 are better off shooting a moon,
-  which is the "Reeks of Weakness" joke, confirmed.
+- **With a trump suit, a 6 is a competing bid.** Hands good enough to open 6 do at least as well as a moon,
+  which is the "Reeks of Weakness" joke, confirmed. The next section covers when a 6 is right.
 - **Strong hands love clubs.** Defenders can't fold, so a strong club hand gains 1-5 points more than
   the same hand in another suit.
 - **No trump is underrated.** It is hard to defend, so it wins close calls against a suit.
 - **Play to the score.** Bid about half a trick lighter when the opponents are one bid from winning, and
   never bid more than you need to win. Together with "never fold away the game", worth 1.5 points of win rate.
+
+### When to bid 6
+
+1. **No trump.** Partner's card is less likely to help, so a moon is riskier. Standing at 4.75 to 5.5, a
+   no-trump hand bids 6, not a moon (`noTrumpSix`). Average gain over passing, as opening bidder:
+
+   | Standing, no trump | 5 | 6 | Moon | Double |
+   | --: | --: | --: | --: | --: |
+   | 4.5 | 3.4 | 2.2 | 3.8 | -4.4 |
+   | 4.75 | 4.6 | 6.0 | 3.0 | -8.7 |
+   | 5.0 | 4.7 | 6.0 | 5.0 | 1.3 |
+   | 5.25 | 5.6 | 6.6 | 5.2 | 1.6 |
+
+2. **The spiteful six,** over an opponent's 5. It pays from a value of 4.85. The `spiteful` personality does
+   it on half a trick less.
+3. **The suicide six.** Their 5 would win the game, so go set on purpose and live to fight another day. It
+   only works if the tricks they take while setting you don't win it for them anyway, so the hand needed
+   depends on their score:
+
+   | Their score | 37 | 38 | 39 | 40 | 41 |
+   | :-- | --: | --: | --: | --: | --: |
+   | Bid 6 with a value of | 2.75 | 3.5 | 3.9 | 4.2 | 4.4 |
+
+   These are the break-even points when each game is played to the end both ways. The same trick works with a
+   5 over a game-winning 4, from about 3.1 at any score. A suicide *moon* over a game-winning 6 is nearly
+   always wrong: defending the 6 gives better odds.
 
 ### The exchange
 
@@ -137,6 +162,7 @@ swapped. Each round's win rate is against the round before, so they don't add up
 | 6 | Moons judged on *average* tricks | Judge them on the six cards as they stand | 50.3% |
 | 7 | Small tuning steps got stuck, and overfit to honest bidders | Set thresholds from break-even tables | 52% |
 | 8 | No-trump stops overrated; asks carried no threat | Separate no-trump bar; play with 1 stop if refused | 51% |
+| 9 | No-trump moons where a 6 is safer; one flat bar for blocking a game-winning bid | `noTrumpSix`, `suicideFive`, `suicideSix` | 50.7% |
 
 The result beats the round 0 guess in **about two games out of three**. Further single changes to the
 thresholds all came out neutral (within 0.3 points) or worse.
@@ -155,55 +181,49 @@ strong made no difference, because the hand's own value already picks the right 
 
 Bots aren't your friends. Temperament moves award rates more than strategy does, so
 `personalities.ts` has several, and the default `mixed` table draws four at random. It leans cautious,
-since the tuned strategy bids and defends harder than people usually do. **The mix is an educated guess, not a
-fit to real games.** The report prints how the table played; compare that with your own games:
+since the tuned strategy bids and defends harder than people usually do, and was made a little tamer after
+Bill called the first version "a tad aggressive". **The mix is an educated guess, not a fit to real games.** The report prints how the table played; compare that with your own games:
 
 | Table | Hands | 4 / 5 / 6 / moon / double | Folded | Bidders set |
 | :-- | --: | :-- | --: | --: |
-| cautious | 18.7 | 46 / 43 / 6 / 4 / 1 % | 50% | 16% |
-| **mixed** | 19.9 | 31 / 46 / 10 / 10 / 3 % | 38% | 25% |
-| steady | 21.2 | 22 / 50 / 13 / 12 / 3 % | 31% | 29% |
-| bold | 26.0 | 5 / 38 / 24 / 23 / 10 % | 22% | 45% |
+| cautious | 19.3 | 44 / 43 / 9 / 3 / 1 % | 49% | 17% |
+| **mixed** | 20.4 | 33 / 45 / 14 / 5 / 2 % | 40% | 24% |
+| steady | 22.3 | 21 / 49 / 18 / 8 / 3 % | 30% | 30% |
+| bold | 29.6 | 5 / 37 / 32 / 16 / 9 % | 21% | 46% |
 
 ## What it says about the awards
 
 How often someone *earns* each award, at three tables (10,000 games or 4,000 series each).
 
-### Too easy at every table
+These use the award rules as of the 2026-12-29 audit (PR 23).
+
+### Easy at every table
 
 | Award | Cautious | Mixed | Steady | Cutoff now | Alternatives (mixed table) |
 | :-- | --: | --: | --: | :-- | :-- |
-| Trump Master | 100% | 99% | 99% | 3 suited bids | 6 bids: 59%, 7 bids: 38%. Better: also require a success rate |
-| Bid Royalty | 76% | 81% | 78% | 3 bids, untied | 3 is always met; 8 bids: 41% before ties |
-| Overreaching | 49% | 76% | 86% | 2 failed bids | 3: 42%, 4: 21% |
-| Series MVP | 97% | 98% | 98% | net above 0 | Fine if you want an MVP every series; 50 points: 45% |
-| Big Talker | 69% | 91% | 97% | 3 failed bids | 5: 57%, 6: 41% |
-| Pepper Perfect | 85% | 83% | 80% | 1 pepper set | 3: 22% |
-| Streak Masters | 79% | 83% | 83% | 4 hands, untied | 6: 48%, 8: 13%, before ties |
-| Punching Bag | 77% | 78% | 82% | 2 shutouts | 4: 26%, or fix the clubs issue below |
+| Series MVP | 97% | 97% | 98% | net above 0, untied | Fine if you want an MVP every series; 50 points: 46% |
+| Trump Master | 99% | 96% | 94% | 3 suited bids, 70% made | The 70% bar barely bites; 6 bids: 45%, 7 bids: 29% |
+| Pepper Perfect | 84% | 84% | 81% | 1 pepper set | 2: 59%, 3: 22% |
+| Bid Royalty | 77% | 82% | 79% | 3 bids, untied | 3 is always met; 8 bids: 42% before ties |
+| Streak Masters | 79% | 80% | 83% | 4 hands, untied | 6: 48%, 8: 13%, before ties |
+| Suit Specialist | 70% | 70% | 69% | 5 bids, 70% made | 90% made: 37% |
 
 ### Rare at every table
 
 | Award | Cautious | Mixed | Steady | Cutoff now | Note |
 | :-- | --: | --: | --: | :-- | :-- |
-| Brick Wall | 2% | 3% | 2% | all 6 tricks | Rare as intended; 5 tricks: 19% |
-| Honeypot | 2% | 2% | 3% | 2 Big Fours | 1 would be 39%, so 2 seems right for a showcase award |
-| Remember the Time | 1% | 4% | 6% | 30-point comeback | 25: 8%, 20: 14% |
-| Great Minds | 3% | 4% | 6% | 3 calls each | 2: 24% |
+| Brick Wall | 2% | 3% | 3% | all 6 tricks | Rare as intended; 5 tricks: 20% |
+| Honeypot | 1% | 2% | 3% | 2 Big Fours | 1 would be 37%, so 2 seems right for a showcase award |
+| Remember the Time | 1% | 3% | 6% | 30-point comeback | 25: 7%, 20: 13% |
+| Great Minds | 4% | 6% | 10% | 3 calls each | 2: 35% |
+| No Trump? No Problem! | 3% | 4% | 6% | 3 no-trump bids, 60% | 2: 10% |
 
 ### Depends on who is playing
 
-Settle these with real games, not bots: Helping Hand (15% / 5% / 0.4%), Playing it Safe (9 / 3 / 1), Bid
-Specialists (78 / 47 / 32), Defensive Fortress (12 / 39 / 53), Shoot for the Moons (4 / 24 / 32), Moonshot
-(23 / 66 / 84), Bid Bullies (35 / 68 / 81), and Feast or Famine (1 / 20 / 25).
-
-### Two mismatches between rule and description
-
-- **Punching Bag** is for defenders shut out on hands that "could have been folded/negotiated instead",
-  but the code also counts clubs, which can't be folded. Clubs are 48% of the shutouts it counts. Excluding
-  them, it would be earned in 43% of series rather than 76% (a separate 4,000-series run).
-- **Suit Specialist** says "min. 4 bids in that suit" but requires 5. Its stat line still uses 4, so the
-  card can quote a different suit than the one that earned the award.
+Settle these with real games, not bots (cautious / mixed / steady): Big Talker (50 / 80 / 94), Overreaching
+(24 / 51 / 74), Punching Bag (19 / 36 / 54), Reeks of Weakness (16 / 36 / 53), Helping Hand (17 / 8 / 0.3),
+Playing it Safe (9 / 4 / 1), Bid Specialists (81 / 56 / 35), Defensive Fortress (17 / 40 / 60), Shoot for the
+Moons (2 / 12 / 22), Moonshot (14 / 46 / 71), Bid Bullies (37 / 65 / 83), and Feast or Famine (1 / 15 / 26).
 
 ## Changing things
 

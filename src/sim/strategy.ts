@@ -25,6 +25,18 @@ export interface Strategy {
   /** Added to the thresholds when overcalling partner / an opponent, by the level on the table (4, 5); moons are not adjusted. */
   overPartner: number[];
   overOpponent: number[];
+  /**
+   * A no-trump hand good enough for a moon, but standing below this, bids 6 instead: partner's card
+   * helps less without trump, and a 6 costs only the 6 when one trick gets away. 0 = never.
+   */
+  noTrumpSix: number;
+  /**
+   * The "suicide" bid: expected value at which to outbid opponents whose bid would win them the game,
+   * even though it will probably fail. A 5 over their 4; and a 6 over their 5, by their score (37 to
+   * 41), because the tricks they take while setting us count too. Infinity = never.
+   */
+  suicideFive: number;
+  suicideSix: number[];
   /** Added to a no-trump call's rating when choosing between it and a suit. */
   noTrumpEdge: number;
   /** Combined stops at which defenders simply play, by bid level, against a trump suit / no trump. */
@@ -54,6 +66,8 @@ export interface Personality {
   moons: number;
   /** Extra for no trump calls. */
   noTrump: number;
+  /** Extra for a 6 over an opponent's 5, just to deny them. */
+  spite: number;
   /** Tricks added to one's own stops (positive = stubborn defender). */
   defending: number;
   /** How much stronger a hand they will still grant free tricks with. */
@@ -63,7 +77,7 @@ export interface Personality {
 }
 
 export const STEADY: Personality = {
-  name: 'steady', bidding: 0, moons: 0, noTrump: 0, defending: 0, generosity: 0, noise: 0,
+  name: 'steady', bidding: 0, moons: 0, noTrump: 0, spite: 0, defending: 0, generosity: 0, noise: 0,
 };
 
 /** Scores from one team's point of view. */
@@ -103,10 +117,17 @@ export function chooseBid(
   const overcall = high >= 0 ? (highIsPartner ? s.overPartner : s.overOpponent)[high] ?? 0 : 0;
   let shift = p.bidding;
 
+  let suicide = Infinity;
+  if (high === 1 && !highIsPartner) shift += p.spite;
+
   if (s.useScore) {
     // If the opponents' next made bid wins it for them, letting them have it is as bad as going set.
     const bidWinsForThem = wins(score.them + 4, score.us);
     if (bidWinsForThem && !(high >= 0 && highIsPartner)) shift += s.desperation;
+    if (high >= 0 && !highIsPartner && wins(score.them + BID_POINTS[high], score.us)) {
+      if (high === 0) suicide = s.suicideFive;
+      if (high === 1) suicide = s.suicideSix[Math.min(Math.max(score.them, 37), 41) - 37];
+    }
     // Partner already holds a bid that wins if made: leave it alone.
     if (high >= 0 && highIsPartner && wins(score.us + BID_POINTS[high], score.them)) return null;
   }
@@ -117,6 +138,8 @@ export function chooseBid(
   for (let l = 0; l < LEVELS.length; l++) {
     if ((l >= 3 ? standing + p.moons : value - overcall) + shift >= thresholds[l]) level = l;
   }
+  if (trump === NO_TRUMP && level === 3 && high < 2 && standing + p.moons + shift < s.noTrumpSix) level = 2;
+  if (level <= high && value + p.bidding >= suicide) level = high + 1;
   if (level <= high) return null;
   if (s.useScore) {
     // Never bid more than it takes to win the game.
@@ -179,6 +202,7 @@ export const FIRST_GUESS: Strategy = {
   bid: [4, 5, 5.75, 5.25, 6],
   bidNoTrump: [4, 5, 5.75, 5.25, 6],
   overPartner: [0, 0], overOpponent: [0, 0], noTrumpEdge: 0,
+  noTrumpSix: 0, suicideFive: Infinity, suicideSix: [Infinity, Infinity, Infinity, Infinity, Infinity],
   stay: [2.5, 2, 1.5, 1.5, 1.5],
   stayNoTrump: [2.5, 2, 1.5, 1.5, 1.5],
   askTwo: 2, askOne: 1, askOneOnFive: 1,
@@ -192,6 +216,7 @@ export const TUNED: Strategy = {
   bid: [3.85, 4.75, 5.75, 5, 5.75],
   bidNoTrump: [3.9, 4.7, 5.9, 4.75, 5.6],
   overPartner: [-0.1, 0], overOpponent: [-0.3, -0.9], noTrumpEdge: 0.6,
+  noTrumpSix: 5.5, suicideFive: 3.1, suicideSix: [2.75, 3.5, 3.9, 4.2, 4.4],
   stay: [1.5, 1.5, 1, 1.5, 1],
   stayNoTrump: [1.5, 1.5, 1, 2, 1.5],
   askTwo: 1, askOne: 0.5, askOneOnFive: 0.5,

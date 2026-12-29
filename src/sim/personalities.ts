@@ -13,6 +13,7 @@ export const PERSONALITIES: Record<string, Personality> = {
   bold: person('bold', 0.35, { bidding: 0.35, moons: 0.1, noTrump: 0.1, defending: 0.3, generosity: 0 }),
   moonshooter: person('moonshooter', 0.35, { moons: 0.4 }),
   notrumper: person('notrumper', 0.35, { noTrump: 0.6 }),
+  spiteful: person('spiteful', 0.35, { spite: 0.5 }),
   stubborn: person('stubborn', 0.35, { defending: 0.8, generosity: -0.3 }),
   novice: person('novice', 0.7, { bidding: -0.4, defending: -0.4, generosity: 0.8 }),
 };
@@ -24,8 +25,8 @@ export const PERSONALITIES: Record<string, Personality> = {
  * an educated guess, not a fit to recorded games — see "How real is this?" in docs/bot-strategy.md.
  */
 const MIX: Array<[string, number]> = [
-  ['cautious', 50], ['steady', 18], ['novice', 12], ['bold', 6], ['stubborn', 6],
-  ['moonshooter', 4], ['notrumper', 4],
+  ['cautious', 60], ['steady', 11], ['novice', 12], ['spiteful', 5], ['bold', 3], ['stubborn', 5],
+  ['moonshooter', 2], ['notrumper', 2],
 ];
 
 export type TableName = 'mixed' | keyof typeof PERSONALITIES;

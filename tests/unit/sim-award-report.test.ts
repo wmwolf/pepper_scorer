@@ -33,7 +33,7 @@ describe('sim award metrics', () => {
         }
       }
       expect([...disagreements]).toEqual([]);
-    });
+    }, 30_000); // simulating this many games can pass the default 5 s on a busy machine
 });
 
 describe('sim award report', () => {

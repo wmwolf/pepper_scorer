@@ -12,7 +12,7 @@ import { chooseDiscard, choosePass, handTricks, stops } from '@/sim/evaluate';
 import { solveDefenderTricks } from '@/sim/solver';
 import { playGame, playSeries, type Bot } from '@/sim/engine';
 import { playMatch } from '@/sim/match';
-import { FIRST_GUESS, STEADY, TUNED, negotiate } from '@/sim/strategy';
+import { FIRST_GUESS, STEADY, TUNED, chooseBid, negotiate } from '@/sim/strategy';
 import { PERSONALITIES, seatTable } from '@/sim/personalities';
 
 const [C, D, S, H] = [0, 1, 2, 3];
@@ -100,6 +100,26 @@ describe('sim trick play', () => {
       actual += playOut([held, left, right], trump, out, [heuristicPlayer, heuristicPlayer, heuristicPlayer]).defenderTricks;
     }
     expect(Math.abs(perfect - actual) / n).toBeLessThan(0.15);
+  });
+});
+
+describe('sim bidding', () => {
+  const call = (cards: string, high: number, us: number, them: number, partner = false, strategy = TUNED) =>
+    chooseBid(parseHand(cards), high, partner, { us, them }, strategy, STEADY, seededRng(1));
+
+  it('settles for 6 on a no-trump hand that is not quite a sure sweep', () => {
+    const hand = 'AS KS AH KH AD 9C';
+    expect(call(hand, -1, 0, 0)).toEqual({ level: 2, trump: NO_TRUMP });
+    expect(call(hand, -1, 0, 0, false, { ...TUNED, noTrumpSix: 0 })).toEqual({ level: 3, trump: NO_TRUMP });
+  });
+
+  it('bids a suicide 6 only when the opponents could not win on the tricks they take', () => {
+    const weak = 'KH QH 10H AS 9D 9C'; // worth about 3
+    const level = (high: number, them: number, partner = false) => call(weak, high, 20, them, partner)?.level ?? null;
+    expect(level(1, 20)).toBeNull(); // their 5 doesn't win: let them have it
+    expect(level(1, 37)).toBe(2);
+    expect(level(1, 41)).toBeNull();
+    expect(level(1, 37, true)).toBeNull(); // partner's 5 needs no saving
   });
 });
 

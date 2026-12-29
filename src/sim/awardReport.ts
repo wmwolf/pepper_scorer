@@ -67,6 +67,8 @@ const perTeam = (d: AwardTrackingData, count: (_h: BidHand) => [team: number, n:
 /** Best team by its weaker partner: seats 1 & 3 vs 2 & 4. */
 const weakerPartner = (v: number[]): number => Math.max(Math.min(v[0], v[2]), Math.min(v[1], v[3]));
 const isMoon = (h: BidHand): boolean => h.bid === 'M' || h.bid === 'D';
+/** Went set on a bid the player chose to make, i.e. not a forced pepper bid. */
+const isUnforcedFailure = (h: BidHand): boolean => h.bid !== 'P' && h.points < 0;
 const stdDev = (xs: number[]): number => {
   const m = sum(xs) / xs.length;
   return Math.sqrt(sum(xs.map(x => (x - m) ** 2)) / xs.length);
@@ -80,11 +82,11 @@ export const METRICS: Record<string, Metric> = {
     value: d => maxOf(perTeam(d, h => [1 - h.team, h.points < 0 ? 1 : 0])),
   },
   bid_specialists: {
-    label: 'bids by a team that makes >87.5%', current: 4, candidates: [4, 5, 6, 7, 8],
+    label: 'bids by a team that makes >=87.5%', current: 4, candidates: [4, 5, 6, 7, 8],
     value: d => {
       const bids = perTeam(d, h => [h.team, h.pepper ? 0 : 1]);
       const made = perTeam(d, h => [h.team, !h.pepper && h.points >= 0 ? 1 : 0]);
-      return maxOf(bids.map((n, t) => (n > 0 && made[t] / n > 0.875 ? n : NONE)));
+      return maxOf(bids.map((n, t) => (n > 0 && made[t] / n >= 0.875 ? n : NONE)));
     },
   },
   remember_the_time: {
@@ -99,9 +101,13 @@ export const METRICS: Record<string, Metric> = {
   great_minds: {
     label: "weaker partner's calls of the shared favourite", current: 3, candidates: [2, 3, 4],
     value: d => {
-      const fav = players(d).map(p => Object.entries(p.trumpBids)
-        .reduce((b, [s, r]) => (r.attempts > b.n ? { s, n: r.attempts } : b), { s: '', n: 0 }));
-      return maxOf([0, 1].map(t => (fav[t].s && fav[t].s === fav[t + 2].s ? Math.min(fav[t].n, fav[t + 2].n) : NONE)));
+      // A player may have several equally favored trumps.
+      const fav = players(d).map(p => {
+        const n = maxOf(Object.values(p.trumpBids).map(r => r.attempts));
+        return { n, trumps: Object.keys(p.trumpBids).filter(t => n > 0 && p.trumpBids[t].attempts === n) };
+      });
+      return maxOf([0, 1].map(t => (fav[t].trumps.some(x => fav[t + 2].trumps.includes(x))
+        ? Math.min(fav[t].n, fav[t + 2].n) : NONE)));
     },
   },
   misery_loves_company: {
@@ -113,10 +119,11 @@ export const METRICS: Record<string, Metric> = {
     value: d => maxOf(bidHands(d).filter(h => !h.folded).map(h => h.tricks)),
   },
   trump_master: {
-    label: 'suited bids by one player', current: 3, candidates: [3, 4, 5, 6, 7],
+    label: 'suited bids by a player making 70%+', current: 3, candidates: [3, 4, 5, 6, 7],
     value: d => maxOf(players(d).map(p => {
       const suited = Object.entries(p.trumpBids).filter(([s]) => s !== 'N').map(([, r]) => r);
-      return sum(suited.map(r => r.successes)) > 0 ? sum(suited.map(r => r.attempts)) : NONE;
+      const attempts = sum(suited.map(r => r.attempts));
+      return attempts > 0 && sum(suited.map(r => r.successes)) / attempts >= 0.7 ? attempts : NONE;
     })),
   },
   bid_royalty: {
@@ -140,8 +147,13 @@ export const METRICS: Record<string, Metric> = {
     },
   },
   overreaching: {
-    label: 'failed bids by one player', current: 2, candidates: [1, 2, 3, 4],
-    value: d => maxOf(players(d).map(p => p.failedBidValues.length)),
+    label: 'failed unforced bids averaging 5+', current: 2, candidates: [1, 2, 3, 4],
+    value: d => {
+      const failed = perSeat(d, isUnforcedFailure);
+      const lost = [0, 0, 0, 0];
+      for (const h of bidHands(d)) if (isUnforcedFailure(h)) lost[h.seat - 1] -= h.points;
+      return maxOf(failed.map((n, i) => (n > 0 && lost[i] / n >= 5 ? n : NONE)));
+    },
   },
   false_confidence: {
     label: 'failed no-trump bids by one player', current: 2, candidates: [1, 2, 3],
@@ -160,11 +172,11 @@ export const METRICS: Record<string, Metric> = {
     },
   },
   no_trump_no_problem: {
-    label: 'bids by a player at 50%+ no trump', current: 4, candidates: [2, 3, 4, 5],
+    label: 'no-trump bids by a player at 60%+ no trump', current: 3, candidates: [2, 3, 4, 5],
     value: d => {
       const all = perSeat(d, () => true);
       const nt = perSeat(d, h => h.trump === 'N');
-      return maxOf(all.map((n, i) => (n > 0 && nt[i] / n >= 0.5 ? n : NONE)));
+      return maxOf(all.map((n, i) => (n > 0 && nt[i] / n >= 0.6 ? nt[i] : NONE)));
     },
   },
   reeks_of_weakness: {
@@ -190,8 +202,8 @@ export const METRICS: Record<string, Metric> = {
   },
   suit_specialist: {
     label: '% made in a suit bid 5+ times', current: 70, candidates: [70, 80, 90, 100],
-    value: d => maxOf(players(d).flatMap(p => Object.values(p.trumpBids)
-      .map(r => (r.attempts >= 5 ? (100 * r.successes) / r.attempts : NONE)))),
+    value: d => maxOf(players(d).flatMap(p => Object.entries(p.trumpBids)
+      .map(([s, r]) => (s !== 'N' && r.attempts >= 5 ? (100 * r.successes) / r.attempts : NONE)))),
   },
   pepper_perfect: {
     label: 'pepper sets by a player who never failed one', current: 1, candidates: [1, 2, 3, 4],
@@ -203,9 +215,9 @@ export const METRICS: Record<string, Metric> = {
     value: d => maxOf(players(d).map(p => p.failedBidValues.filter(v => v === 7 || v === 14).length)),
   },
   punching_bag: {
-    label: 'times shut out defending a 4 or 5', current: 2, candidates: [2, 3, 4, 5],
+    label: 'times shut out defending a foldable 4 or 5', current: 2, candidates: [2, 3, 4, 5],
     value: d => maxOf(perTeam(d, h =>
-      [1 - h.team, !h.folded && h.tricks === 0 && [4, 5, 'P'].includes(h.bid) ? 1 : 0])),
+      [1 - h.team, !h.folded && h.trump !== 'C' && h.tricks === 0 && [4, 5, 'P'].includes(h.bid) ? 1 : 0])),
   },
   feast_or_famine: {
     label: 'std dev of points per bid (4+ bids)', current: 6, candidates: [5, 6, 7, 8, 9],
@@ -216,8 +228,8 @@ export const METRICS: Record<string, Metric> = {
     value: d => maxOf(perSeat(d, h => isMoon(h) && h.points > 0)),
   },
   big_talker: {
-    label: 'failed bids by one player', current: 3, candidates: [3, 4, 5, 6, 7],
-    value: d => maxOf(players(d).map(p => p.bidsFailed)),
+    label: 'failed unforced bids by one player', current: 3, candidates: [3, 4, 5, 6, 7],
+    value: d => maxOf(perSeat(d, isUnforcedFailure)),
   },
   shoat: {
     label: 'net points in the red', current: 1, candidates: [1, 5, 10, 15, 20],
