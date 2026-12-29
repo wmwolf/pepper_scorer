@@ -34,7 +34,7 @@ export function startPractice(): void {
   let timer: ReturnType<typeof setTimeout> | undefined;
   let pending: (() => void) | null = null;
   const screen: Screen = {
-    holding: false, picked: null, talk: { ...NOTHING }, hint: null, autoHints: store.get(HINTS_KEY) === 'on',
+    holding: false, talk: { ...NOTHING }, hint: null, autoHints: store.get(HINTS_KEY) === 'on',
     notice: null, awards: null, confirmingNew: false, settling: false, peeked: false, moved: null,
   };
 
@@ -106,7 +106,7 @@ export function startPractice(): void {
     const others = was !== null && was.seat !== s.me;
     const asksMe = myDecision(s) !== null && !onlyMove(s);
     Object.assign(screen, {
-      picked: null, talk: { ...NOTHING }, hint: null, notice: null, holding: s.hand.tricks.length > before,
+      talk: { ...NOTHING }, hint: null, notice: null, holding: s.hand.tricks.length > before,
       settling: others && (was.kind === 'trump' || (was.kind === 'bid' && asksMe)), moved: was?.seat ?? null,
     });
     carryOn();
@@ -120,7 +120,7 @@ export function startPractice(): void {
 
   const begin = (session: Session) => {
     s = session;
-    Object.assign(screen, { holding: false, picked: null, talk: { ...NOTHING }, hint: null, notice: null, awards: null, confirmingNew: false, settling: false, peeked: false, moved: null });
+    Object.assign(screen, { holding: false, talk: { ...NOTHING }, hint: null, notice: null, awards: null, confirmingNew: false, settling: false, peeked: false, moved: null });
     start.hidden = true;
     root.hidden = false;
     carryOn();
@@ -143,15 +143,20 @@ export function startPractice(): void {
     }
   };
 
+  let lastTap = 0;
   const tapCard = (card: number) => {
+    // One tap commits. In clubs my lead follows straight after giving up a card, so don't let a double tap play it.
+    if (Date.now() - lastTap < 400) return;
     const d = myDecision(s);
     if (!d || !('cards' in d)) return;
     if (!d.cards.includes(card)) {
       const led = SUIT_OF[s.hand.trump!][s.hand.trick[0].card];
       screen.notice = `You have to follow suit: play a ${SUIT_WORDS[led].slice(0, -1)}.`;
       draw();
-    } else if (d.kind === 'card') mine({ kind: 'card', card });
-    else { screen.picked = screen.picked === card ? null : card; draw(); }
+    } else {
+      lastTap = Date.now();
+      mine({ kind: d.kind, card });
+    }
   };
 
   const press = (what: string, arg: string) => {
@@ -188,7 +193,6 @@ export function startPractice(): void {
     // The rest answer the question being asked; ignore a late tap on an old one.
     if (kind === 'bid' && what === 'bid') mine({ kind, level: arg === '' ? null : Number(arg) });
     else if (kind === 'trump' && what === 'trump') mine({ kind, trump: Number(arg) });
-    else if ((kind === 'pass' || kind === 'discard') && what === 'confirm' && screen.picked !== null) mine({ kind, card: screen.picked });
     else if (kind === 'talk' && what === 'talk') mine({ kind, talk: sayonara(s.hand, s.me) ? announce(myView(s).hand, s.hand.trump!) : screen.talk });
     else if (kind === 'defend' && what === 'ask') mine({ kind, choice: 'ask', tricks: Number(arg) });
     else if (kind === 'defend' && what === 'defend') mine({ kind, choice: arg === 'fold' ? 'fold' : 'play' });

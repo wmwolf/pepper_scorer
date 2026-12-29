@@ -19,8 +19,6 @@ export type Award = Parameters<typeof generateAwardCardHTML>[0];
 export interface Screen {
   /** The finished trick is still on the table. */
   holding: boolean;
-  /** Card tapped for passing or giving up, waiting for "confirm". */
-  picked: Card | null;
   talk: Talk;
   hint: Hint | null;
   autoHints: boolean;
@@ -183,8 +181,8 @@ function handHtml(s: Session, screen: Screen): string {
   const tip = screen.hint && 'card' in screen.hint.action ? screen.hint.action.card : null;
   return `<div class="pt-hand" role="group" aria-label="Your cards">${sortHand(view.hand, h.trump).map(c => {
     const cls = [
-      d?.kind === 'card' && !d.cards.includes(c) ? 'no' : '', screen.picked === c ? 'picked' : '',
-      tip === c && screen.picked !== c ? 'tip' : '', gift === c ? 'gift' : ''].join(' ');
+      d?.kind === 'card' && !d.cards.includes(c) ? 'no' : '',
+      tip === c ? 'tip' : '', gift === c ? 'gift' : ''].join(' ');
     const usable = d && 'cards' in d;
     return cardHtml(c, h.trump, cls, usable ? `data-do="card" data-arg="${c}"${d.cards.includes(c) ? '' : ' aria-disabled="true"'}` : '');
   }).join('')}</div>`;
@@ -243,11 +241,9 @@ function decisionHtml(s: Session, d: Decision, screen: Screen): string {
         + btn('No trump', 'trump', NO_TRUMP, `suit ${t(tip?.kind === 'trump' && tip.trump === NO_TRUMP)}`));
     case 'pass': case 'discard': {
       const give = d.kind === 'pass';
-      const label = screen.picked === null ? 'Choose a card' : `${give ? 'Pass' : 'Give up'} the ${cardWords(screen.picked, h.trump)}`;
-      return ask(give ? `Pass a card to ${nameOf(s, h.bidder)}` : 'Give up a card',
+      return ask(give ? `Tap a card to pass to ${nameOf(s, h.bidder)}` : 'Tap a card to give up',
         give ? `${nameOf(s, h.bidder)} called ${TRUMP_WORDS[h.trump!]} and plays alone. You get one card back.`
-          : `${nameOf(s, partnerOf(s.me))} has chosen a card for you. You'll see it after you give one up.`)
-        + acts(btn(label, 'confirm', '', '', screen.picked === null ? 'disabled' : ''));
+          : `${nameOf(s, partnerOf(s.me))} has chosen a card for you. You'll see it after you give one up.`);
     }
     case 'talk': {
       const parts: Array<[keyof Talk, string]> = h.trump === NO_TRUMP ? [['off', 'Stops'], ['longOff', 'Long stops']]
