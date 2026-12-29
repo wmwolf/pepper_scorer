@@ -788,6 +788,10 @@ eligibility fallback, and the host-takeover-aborts-auction path (host declares a
 
 ### Still open
 
+- **TO CONFIRM IN PROD: game deletion** (noted 2026-12-29). PR #21 made deletes work and Bill has
+  deployed the matching rules, but nobody has tried it on the live site yet. Delete a throwaway game
+  from the Account page: it should vanish for every player in it, and a device with it open should be
+  told and sent home. An error most likely means the rules deploy didn't take. Remove this once done.
 - **Auto host-promotion on disconnect** (Phase D remainder) — DONE. On host presence-loss, the
   next present seated player in dealer order promotes ITSELF (`maybePromoteHost()` →
   `promoteSelfToHost()`, a takeover-safe transaction, debounced ~3s and re-checked so a transient

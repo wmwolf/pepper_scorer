@@ -3,6 +3,7 @@
 // eslint-disable-next-line @typescript-eslint/no-unused-vars, no-unused-vars
 import type { AwardTrackingData, PlayerStats, TeamStats } from './statistics-util';
 import { decodeHand, calculateScore, isPepperRound, isHandComplete } from './gameState';
+import { rngFromHands } from './awardRng';
 
 export interface AwardDefinition {
   id: string;               // Unique identifier
@@ -18,6 +19,100 @@ export interface AwardDefinition {
 export interface AwardWithWinner extends AwardDefinition {
   winner: string;           // Name of player or team who won the award
   statDetails?: string;     // Specific statistics for this award (e.g., "Player X had 3 Big Fours")
+}
+
+// ==============================
+// Shared Award Logic
+// ==============================
+// Anything needed both to decide a winner and to describe the win lives here, so the text on the
+// card can't drift from the rule that awarded it.
+
+// Players and teams in SEAT order. Don't use Object.keys/values on the stats records for this: JS
+// lists number-like names ("7") first, which would hand awards to the wrong person.
+const playerNamesOf = (data: AwardTrackingData): string[] => data.players ?? Object.keys(data.playerStats);
+const teamsOf = (data: AwardTrackingData): TeamStats[] =>
+  data.teams ? data.teams.map(name => data.teamStats[name]!) : Object.values(data.teamStats);
+const playersOf = (data: AwardTrackingData): PlayerStats[] =>
+  playerNamesOf(data).map(name => data.playerStats[name]!);
+
+/**
+ * The best candidate by `rank`, compared left to right. A dead heat is settled by a draw seeded from
+ * the hands: identical on every device and refresh, but not always the same seat or the
+ * alphabetically-first name, which is what "take the first one" amounts to.
+ */
+function pickBest<T>(candidates: T[], rank: (_candidate: T) => number[], awardId: string, data: AwardTrackingData): T | null {
+  let best: T[] = [];
+  let bestRank: number[] = [];
+  for (const candidate of candidates) {
+    const r = rank(candidate);
+    const diff = best.length === 0 ? 1 : r.map((v, i) => v - bestRank[i]!).find(d => d !== 0) ?? 0;
+    if (diff > 0) { best = [candidate]; bestRank = r; }
+    else if (diff === 0) best.push(candidate);
+  }
+  if (best.length <= 1) return best[0] ?? null;
+  return best[Math.floor(rngFromHands([...data.hands, awardId])() * best.length)]!;
+}
+
+const SUITS = ['C', 'D', 'H', 'S'];
+const TRUMP_NAMES: Record<string, string> = { C: 'Clubs', D: 'Diamonds', H: 'Hearts', S: 'Spades', N: 'No-trump' };
+
+// Bids in actual suits, i.e. everything but no-trump.
+function suitedBids(player: PlayerStats): { attempts: number; successes: number } {
+  return SUITS.reduce((sum, suit) => ({
+    attempts: sum.attempts + (player.trumpBids[suit]?.attempts ?? 0),
+    successes: sum.successes + (player.trumpBids[suit]?.successes ?? 0),
+  }), { attempts: 0, successes: 0 });
+}
+
+// A player's best suit among those they bid at least 5 times.
+function bestSuit(player: PlayerStats): { suit: string; rate: number; attempts: number; successes: number } | null {
+  return SUITS
+    .map(suit => ({ suit, ...(player.trumpBids[suit] ?? { attempts: 0, successes: 0 }) }))
+    .filter(s => s.attempts >= 5)
+    .map(s => ({ ...s, rate: s.successes / s.attempts }))
+    .sort((a, b) => b.rate - a.rate || b.attempts - a.attempts)[0] ?? null;
+}
+
+// The trump both partners called most often (each 3+ times). A partner may have several favorites.
+function sharedFavoriteTrump(a: PlayerStats, b: PlayerStats): { trump: string; bids: number } | null {
+  const favorites = (p: PlayerStats) => {
+    const most = Math.max(...Object.values(p.trumpBids).map(r => r.attempts));
+    return Object.keys(p.trumpBids).filter(t => most >= 3 && p.trumpBids[t]!.attempts === most);
+  };
+  return favorites(a)
+    .filter(t => favorites(b).includes(t))
+    .map(trump => ({ trump, bids: a.trumpBids[trump]!.attempts + b.trumpBids[trump]!.attempts }))[0] ?? null;
+}
+
+// Values of the failed bids a player CHOSE to make. Pepper bids are forced on the player, so going
+// set on one says nothing about their judgment.
+function failedChosenBids(name: string, data: AwardTrackingData): number[] {
+  const seat = playerNamesOf(data).indexOf(name) + 1;
+  return data.hands.flatMap(hand => {
+    if (!isHandComplete(hand)) return [];
+    const { bidWinner, bid } = decodeHand(hand);
+    if (bidWinner !== seat || bid === 'P') return [];
+    const bidderScore = calculateScore(hand)[(seat - 1) % 2]!;
+    return bidderScore < 0 ? [-bidderScore] : [];
+  });
+}
+
+// Times a team was shut out defending a 4 or 5 bid it could have folded (clubs must be played).
+function avoidableShutouts(teamIndex: number, data: AwardTrackingData): number {
+  return data.hands.filter(hand => {
+    if (!isHandComplete(hand)) return false;
+    const { bidWinner, bid, trump, decision, tricks } = decodeHand(hand);
+    return bidWinner > 0 && 1 - (bidWinner - 1) % 2 === teamIndex &&
+      (bid === 4 || bid === 5 || bid === 'P') && trump !== 'C' && decision === 'P' && tricks === 0;
+  }).length;
+}
+
+const average = (values: number[]) => values.reduce((sum, v) => sum + v, 0) / values.length;
+
+// The two partners on a team, or null if the data doesn't have exactly two.
+function partners(teamIndex: number, data: AwardTrackingData): [PlayerStats, PlayerStats] | null {
+  const mates = playersOf(data).filter(p => p.team === teamIndex);
+  return mates.length === 2 ? [mates[0]!, mates[1]!] : null;
 }
 
 // ==============================
@@ -51,7 +146,7 @@ function calculateAwardStats(awardId: string, winnerName: string, data: AwardTra
         try {
           const { bidWinner } = decodeHand(hand);
           const bidderTeamIndex = (bidWinner - 1) % 2;
-          const teamIndex = Object.values(data.teamStats).indexOf(teamStats);
+          const teamIndex = teamsOf(data).indexOf(teamStats);
           
           if (bidderTeamIndex === teamIndex) {
             nonPepperBids++;
@@ -77,7 +172,7 @@ function calculateAwardStats(awardId: string, winnerName: string, data: AwardTra
     
     case 'helping_hand': {
       let pointsGiven = 0;
-      const teamIndex = Object.values(data.teamStats).indexOf(teamStats!);
+      const teamIndex = teamsOf(data).indexOf(teamStats!);
       
       data.hands.forEach(hand => {
         if (!isHandComplete(hand)) return;
@@ -104,8 +199,10 @@ function calculateAwardStats(awardId: string, winnerName: string, data: AwardTra
     
     case 'streak_masters': {
       const streak = teamStats?.longestStreak || 0;
-      return `${winnerName} had a ${streak}-hand scoring streak`;
+      return `${winnerName} won ${streak} hands in a row`;
     }
+    
+
     
     case 'defensive_specialists': {
       const rate = Math.round((teamStats?.defensiveSuccessRate || 0) * 100);
@@ -117,18 +214,11 @@ function calculateAwardStats(awardId: string, winnerName: string, data: AwardTra
     // Player Awards
     case 'trump_master': {
       if (!playerStats) return `${winnerName} mastered trump suits`;
-      
-      const suitedAttempts = Object.entries(playerStats.trumpBids)
-        .filter(([suit]) => suit !== 'N')
-        .reduce((sum, [, data]) => sum + data.attempts, 0);
-      
-      const suitedSuccesses = Object.entries(playerStats.trumpBids)
-        .filter(([suit]) => suit !== 'N')
-        .reduce((sum, [, data]) => sum + data.successes, 0);
-      
-      const rate = Math.round((suitedSuccesses / suitedAttempts) * 100);
-      return `${winnerName} had ${rate}% success rate with trump suits (${suitedSuccesses}/${suitedAttempts} bids)`;
+      const { attempts, successes } = suitedBids(playerStats);
+      return `${winnerName} had ${Math.round((successes / attempts) * 100)}% success rate with trump suits (${successes}/${attempts} bids)`;
     }
+    
+
     
     case 'bid_royalty': {
       const bids = playerStats?.bidsWon || 0;
@@ -151,31 +241,12 @@ function calculateAwardStats(awardId: string, winnerName: string, data: AwardTra
     }
     
     case 'suit_specialist': {
-      if (!playerStats) return `${winnerName} specialized in one suit`;
-      
-      let bestSuit = '';
-      let bestRate = 0;
-      let bestAttempts = 0;
-      let bestSuccesses = 0;
-      
-      Object.entries(playerStats.trumpBids).forEach(([suit, data]) => {
-        if (data.attempts >= 4) {
-          const rate = data.successes / data.attempts;
-          if (rate > bestRate) {
-            bestRate = rate;
-            bestSuit = suit;
-            bestAttempts = data.attempts;
-            bestSuccesses = data.successes;
-          }
-        }
-      });
-      
-      const suitNames = { 'C': 'Clubs', 'D': 'Diamonds', 'H': 'Hearts', 'S': 'Spades', 'N': 'No-trump' };
-      const suitName = suitNames[bestSuit as keyof typeof suitNames] || bestSuit;
-      const percentage = Math.round(bestRate * 100);
-      
-      return `${winnerName} had ${percentage}% ${suitName} success rate (${bestSuccesses}/${bestAttempts} bids)`;
+      const best = playerStats && bestSuit(playerStats);
+      if (!best) return `${winnerName} specialized in one suit`;
+      return `${winnerName} had ${Math.round(best.rate * 100)}% ${TRUMP_NAMES[best.suit]} success rate (${best.successes}/${best.attempts} bids)`;
     }
+    
+
     
     case 'pepper_perfect': {
       const opponentsSets = playerStats?.pepperRoundBids.opponents_set || 0;
@@ -184,13 +255,12 @@ function calculateAwardStats(awardId: string, winnerName: string, data: AwardTra
     
     // Dubious Awards
     case 'overreaching': {
-      if (!playerStats || playerStats.failedBidValues.length === 0) {
-        return `${winnerName} had ambitious failed bids`;
-      }
-      
-      const avgValue = playerStats.failedBidValues.reduce((sum, val) => sum + val, 0) / playerStats.failedBidValues.length;
-      return `${winnerName} averaged ${avgValue.toFixed(1)} points on failed bids`;
+      const failed = failedChosenBids(winnerName, data);
+      if (failed.length === 0) return `${winnerName} had ambitious failed bids`;
+      return `${winnerName} averaged ${average(failed).toFixed(1)} points on ${failed.length} failed bids`;
     }
+    
+
     
     case 'false_confidence': {
       if (!playerStats) return `${winnerName} struggled with no-trump bids`;
@@ -229,38 +299,11 @@ function calculateAwardStats(awardId: string, winnerName: string, data: AwardTra
     }
     
     case 'punching_bag': {
-      // Count team's sets when defending against 4/5 bids
-      let defensiveSets = 0;
-      const teamIndex = Object.values(data.teamStats).indexOf(teamStats!);
-      
-      data.hands.forEach(hand => {
-        if (!isHandComplete(hand)) return;
-        
-        try {
-          const { bidWinner, bid, decision } = decodeHand(hand);
-          const bidderTeamIndex = (bidWinner - 1) % 2;
-          const defendingTeamIndex = 1 - bidderTeamIndex;
-          
-          // Check if this team was defending against a 4 or 5 bid that was played (not negotiated)
-          if (defendingTeamIndex === teamIndex && 
-              (bid === 4 || bid === 5 || bid === 'P') && 
-              decision === 'P') {
-            
-            const [score1, score2] = calculateScore(hand);
-            const defendingTeamScore = teamIndex === 0 ? score1 : score2;
-            
-            // If defending team score is negative, they went set
-            if (defendingTeamScore < 0) {
-              defensiveSets++;
-            }
-          }
-        } catch {
-          // Skip invalid hands
-        }
-      });
-      
-      return `${winnerName} went set ${defensiveSets} times defending 4/5 bids`;
+      const shutouts = avoidableShutouts(teamsOf(data).indexOf(teamStats!), data);
+      return `${winnerName} went set ${shutouts} times defending 4/5 bids they could have folded`;
     }
+    
+
     
     case 'feast_or_famine': {
       if (!playerStats || playerStats.pointsPerBid.length === 0) {
@@ -287,7 +330,7 @@ function calculateAwardStats(awardId: string, winnerName: string, data: AwardTra
         
         try {
           const { bidWinner, bid } = decodeHand(hand);
-          const playerNames = Object.keys(data.playerStats);
+          const playerNames = playerNamesOf(data);
           if (bidWinner === playerNames.indexOf(winnerName) + 1) {
             const [score1, score2] = calculateScore(hand);
             const bidderTeamIndex = (bidWinner - 1) % 2;
@@ -322,7 +365,7 @@ function calculateAwardStats(awardId: string, winnerName: string, data: AwardTra
         
         try {
           const { bidWinner, trump } = decodeHand(hand);
-          const playerNames = Object.keys(data.playerStats);
+          const playerNames = playerNamesOf(data);
           if (bidWinner === playerNames.indexOf(winnerName) + 1) {
             totalBids++;
             if (trump === 'N') {
@@ -343,7 +386,7 @@ function calculateAwardStats(awardId: string, winnerName: string, data: AwardTra
       
       // Find partner's net points
       const playerTeam = playerStats.team;
-      const partnerStats = Object.values(data.playerStats).find(p => p.team === playerTeam && p.name !== winnerName);
+      const partnerStats = playersOf(data).find(p => p.team === playerTeam && p.name !== winnerName);
       const partnerNetPoints = partnerStats?.netPoints || 0;
       const playerNetPoints = playerStats.netPoints;
       
@@ -368,7 +411,7 @@ function calculateAwardStats(awardId: string, winnerName: string, data: AwardTra
         
         try {
           const { bidWinner, bid } = decodeHand(hand);
-          const playerNames = Object.keys(data.playerStats);
+          const playerNames = playerNamesOf(data);
           if (bidWinner === playerNames.indexOf(winnerName) + 1) {
             const [score1, score2] = calculateScore(hand);
             const bidderTeamIndex = (bidWinner - 1) % 2;
@@ -398,24 +441,18 @@ function calculateAwardStats(awardId: string, winnerName: string, data: AwardTra
     }
     
     case 'dynamic_duo': {
-      const teamIndex = Object.keys(data.teamStats).indexOf(winnerName);
-      const mates = Object.values(data.playerStats).filter(p => p.team === teamIndex);
+      const teamIndex = teamsOf(data).findIndex(t => t.name === winnerName);
+      const mates = playersOf(data).filter(p => p.team === teamIndex);
       const pts = mates.map(p => `${p.name} ${p.netPoints >= 0 ? '+' : ''}${p.netPoints}`).join(', ');
       return `A balanced attack — ${pts} net offensive points`;
     }
 
     case 'great_minds': {
-      const teamIndex = Object.keys(data.teamStats).indexOf(winnerName);
-      const mates = Object.values(data.playerStats).filter(p => p.team === teamIndex);
-      const modal = (p: { trumpBids: Record<string, { attempts: number }> }) =>
-        Object.entries(p.trumpBids).reduce(
-          (best, [s, r]) => (r.attempts > best.count ? { suit: s, count: r.attempts } : best),
-          { suit: '', count: 0 }
-        );
-      const suitNames: Record<string, string> = { C: 'Clubs', D: 'Diamonds', S: 'Spades', H: 'Hearts', N: 'No-trump' };
-      const suit = mates[0] ? modal(mates[0]).suit : '';
-      return `Both partners leaned on ${suitNames[suit] ?? suit}`;
+      const mates = partners(teamsOf(data).findIndex(t => t.name === winnerName), data);
+      const shared = mates && sharedFavoriteTrump(...mates);
+      return `Both partners leaned on ${shared ? TRUMP_NAMES[shared.trump] : 'the same trump'}`;
     }
+
 
     case 'misery_loves_company':
       return `Both partners on ${winnerName} went set at least twice on offense`;
@@ -430,11 +467,12 @@ function calculateAwardStats(awardId: string, winnerName: string, data: AwardTra
       return `${winnerName} landed multiple moons across the series`;
 
     case 'big_talker':
-      return playerStats ? `${winnerName} came up short on ${playerStats.bidsFailed} bids` : `${winnerName} missed a lot of bids`;
+      return `${winnerName} came up short on ${failedChosenBids(winnerName, data).length} bids`;
+
 
     case 'reeks_of_weakness': {
       let sixBids = 0;
-      const playerNames = Object.keys(data.playerStats);
+      const playerNames = playerNamesOf(data);
       data.hands.forEach(hand => {
         if (!isHandComplete(hand)) return;
         if (hand.length >= 2 && hand[1] === '0') return; // throw-in
@@ -466,7 +504,7 @@ export const gameAwards: AwardDefinition[] = [
     id: 'defensive_fortress',
     name: 'Defensive Fortress',
     description: 'Masters of stopping opponents in their tracks',
-    technicalDefinition: 'Team that set the bidding team the most times when the opponents bid. Minimum 4 successful sets required.',
+    technicalDefinition: 'Team that set the bidding team the most times when the opponents bid. Minimum 4 sets required; no award for a tie.',
     type: 'team',
     scope: 'game',
     important: false,
@@ -476,7 +514,7 @@ export const gameAwards: AwardDefinition[] = [
     id: 'bid_specialists',
     name: 'Bid Specialists',
     description: 'Masters of calculated risk, rarely overreaching',
-    technicalDefinition: 'Team that made at least 4 bids (excluding pepper round) with a success rate above 87.5% - at most 1 set per 8 bids. The ultimate demonstration of knowing when to bid and when to pass.',
+    technicalDefinition: 'Team that made at least 4 bids (excluding pepper round) with a success rate of 87.5% or better - at most 1 set per 8 bids. The ultimate demonstration of knowing when to bid and when to pass.',
     type: 'team',
     scope: 'game',
     important: false,
@@ -538,7 +576,7 @@ export const gameAwards: AwardDefinition[] = [
     id: 'trump_master',
     name: 'Trump Master',
     description: 'Unmatched skill with trump suits',
-    technicalDefinition: 'Player with highest percentage of successful bids where a trump suit was called (explicitly excluding no-trump bids). Minimum 3 suited bids required.',
+    technicalDefinition: 'Player with highest percentage of successful bids where a trump suit was called (explicitly excluding no-trump bids). Minimum 3 suited bids and a 70% success rate required.',
     type: 'player',
     scope: 'game',
     important: false,
@@ -548,7 +586,7 @@ export const gameAwards: AwardDefinition[] = [
     id: 'bid_royalty',
     name: 'Bid Royalty',
     description: 'Dominated the bidding all game long',
-    technicalDefinition: 'Player who won the most bids in a game, regardless of outcome.',
+    technicalDefinition: 'Player who won the most bids in a game, regardless of outcome. Minimum 3 bids; no award for a tie.',
     type: 'player',
     scope: 'game',
     important: false,
@@ -558,7 +596,7 @@ export const gameAwards: AwardDefinition[] = [
     id: 'clutch_player',
     name: 'Clutch Player',
     description: 'Delivered when it mattered most',
-    technicalDefinition: 'Player who made the successful bid that pushed their team over 42 points to win.',
+    technicalDefinition: 'Player who made the successful bid that won the game for their team.',
     type: 'player',
     scope: 'game',
     important: true,
@@ -578,7 +616,7 @@ export const gameAwards: AwardDefinition[] = [
     id: 'shoot_for_the_moons',
     name: 'Shoot for the Moons',
     description: 'Successfully bid multiple moons in one game',
-    technicalDefinition: 'Player who successfully bid at least two Moon or Double Moon bids in a single game.',
+    technicalDefinition: 'Player with the most successful Moon or Double Moon bids in a single game, minimum 2.',
     type: 'player',
     scope: 'game',
     important: true,
@@ -600,7 +638,7 @@ export const gameAwards: AwardDefinition[] = [
     id: 'overreaching',
     name: 'Overreaching',
     description: 'Eyes bigger than their hand',
-    technicalDefinition: 'Player with highest average bid value in failed bids. Minimum 2 failed bids required.',
+    technicalDefinition: 'Player with the highest average value among their failed bids, not counting forced pepper bids. Minimum 2 failed bids averaging at least 5.',
     type: 'player',
     scope: 'game',
     important: false,
@@ -640,7 +678,7 @@ export const gameAwards: AwardDefinition[] = [
     id: 'no_trump_no_problem',
     name: 'No Trump? No Problem!',
     description: 'Excessive reliance on no-trump bids',
-    technicalDefinition: 'Player who bid no-trump for 50% or more of their bids (including pepper rounds). Minimum 4 bids required.',
+    technicalDefinition: 'Player who called no-trump on 60% or more of their bids (including pepper rounds). Minimum 3 no-trump bids required.',
     type: 'player',
     scope: 'game',
     important: false,
@@ -668,7 +706,7 @@ export const seriesAwards: AwardDefinition[] = [
     id: 'defensive_specialists',
     name: 'Defensive Specialists',
     description: 'The team you didn\'t want to bid against',
-    technicalDefinition: 'Team with highest percentage of successful defenses across all games in the series. A successful defense is when a team either sets the bidders or negotiates for tricks.',
+    technicalDefinition: 'Team with highest percentage of successful defenses across all games in the series. A successful defense is when a team either sets the bidders or negotiates for tricks. Minimum 5 defenses and a 50% success rate required.',
     type: 'team',
     scope: 'series',
     important: false,
@@ -678,7 +716,7 @@ export const seriesAwards: AwardDefinition[] = [
     id: 'bid_bullies',
     name: 'Bid Bullies',
     description: 'Go big or go home was their motto',
-    technicalDefinition: 'Team with most successful bids of 6, Moon, or Double Moon across the series.',
+    technicalDefinition: 'Team with the most successful bids of 6, Moon, or Double Moon across the series. Minimum 3; no award for a tie.',
     type: 'team',
     scope: 'series', 
     important: true,
@@ -688,7 +726,7 @@ export const seriesAwards: AwardDefinition[] = [
     id: 'streak_masters',
     name: 'Streak Masters',
     description: 'Unstoppable momentum',
-    technicalDefinition: 'Team with longest consecutive streak of scoring hands across the series (either bidding or defending).',
+    technicalDefinition: 'Team with the longest run of consecutive hands won across the series, by making its own bid or setting the opponents. Minimum 4; no award for a tie.',
     type: 'team',
     scope: 'series',
     important: false,
@@ -700,7 +738,7 @@ export const seriesAwards: AwardDefinition[] = [
     id: 'series_mvp',
     name: 'Series MVP',
     description: 'The backbone of their team\'s success',
-    technicalDefinition: 'Player with highest net points from successful bids minus points lost from failed bids across the series.',
+    technicalDefinition: 'Player with highest net points from successful bids minus points lost from failed bids across the series. Must be positive; no award for a tie.',
     type: 'player',
     scope: 'series',
     important: true,
@@ -710,7 +748,7 @@ export const seriesAwards: AwardDefinition[] = [
     id: 'suit_specialist',
     name: 'Suit Specialist',
     description: 'Mastered their favorite suit',
-    technicalDefinition: 'Player with highest success rate in any one suit across the series (min. 4 bids in that suit).',
+    technicalDefinition: 'Player with the highest success rate in any one suit (not no-trump) across the series. Minimum 5 bids in that suit and a 70% success rate required.',
     type: 'player',
     scope: 'series',
     important: false,
@@ -742,7 +780,7 @@ export const seriesAwards: AwardDefinition[] = [
     id: 'punching_bag',
     name: 'Punching Bag',
     description: 'Kept getting shut out instead of folding',
-    technicalDefinition: 'Team that most frequently got shut out (took zero tricks, losing the bid value) when defending played bids of 4 or 5, which could have been folded/negotiated instead.',
+    technicalDefinition: 'Team that most frequently got shut out (took zero tricks, losing the bid value) when defending played bids of 4 or 5, which could have been folded/negotiated instead (so not clubs). Minimum 2.',
     type: 'team',
     scope: 'series',
     important: false,
@@ -752,7 +790,7 @@ export const seriesAwards: AwardDefinition[] = [
     id: 'feast_or_famine',
     name: 'Feast or Famine',
     description: 'Spectacularly inconsistent',
-    technicalDefinition: 'Player with highest standard deviation in points earned/lost per bid across the series.',
+    technicalDefinition: 'Player with highest standard deviation in points earned/lost per bid across the series. Minimum 4 bids and a deviation of 6 points.',
     type: 'player',
     scope: 'series',
     important: false,
@@ -782,7 +820,7 @@ export const seriesAwards: AwardDefinition[] = [
     id: 'big_talker',
     name: 'Big Talker',
     description: 'Plenty of bids, plenty of misses',
-    technicalDefinition: 'Player with the most failed bids across the series, minimum 3.',
+    technicalDefinition: 'Player with the most failed bids across the series, not counting forced pepper bids. Minimum 3.',
     type: 'player',
     scope: 'series',
     important: false,
@@ -836,7 +874,7 @@ export function evaluateAward(award: AwardDefinition, data: AwardTrackingData): 
   
   // Team-specific awards
   if (type === 'team') {
-    const teamStats = Object.values(data.teamStats);
+    const teamStats = teamsOf(data);
     if (teamStats.length === 0) return null;
     
     switch (id) {
@@ -844,7 +882,7 @@ export function evaluateAward(award: AwardDefinition, data: AwardTrackingData): 
         // Count how many times each team set the bidding team
         // A team gets credit for setting opponents when they successfully defend
         
-        const teamArray = Object.values(data.teamStats);
+        const teamArray = teamsOf(data);
         if (teamArray.length < 2) return null;
         
         // Calculate sets against opponents by analyzing actual hands
@@ -910,7 +948,7 @@ export function evaluateAward(award: AwardDefinition, data: AwardTrackingData): 
       }
       
       case 'bid_specialists': {
-        // Team with highest bid success rate (min 4 non-pepper bids, success rate > 87.5%)
+        // Team with highest bid success rate (min 4 non-pepper bids, success rate >= 87.5%)
         const teamsWithRatios = teamStats.map((team, teamIndex) => {
           // Count non-pepper bids and sets
           let nonPepperBids = 0;
@@ -947,19 +985,17 @@ export function evaluateAward(award: AwardDefinition, data: AwardTrackingData): 
         
         // Filter to only teams meeting the criteria
         const qualifyingTeams = teamsWithRatios.filter(item => 
-          item.nonPepperBids >= 4 && item.successRatio > 0.875
+          item.nonPepperBids >= 4 && item.successRatio >= 0.875
         );
         
         if (qualifyingTeams.length === 0) return null;
         
-        // Sort by success ratio (highest first)
-        qualifyingTeams.sort((a, b) => b.successRatio - a.successRatio);
-        
-        // Return the team with the highest success ratio
+        // Highest success ratio, then the one that did it over more bids
+        const best = pickBest(qualifyingTeams, t => [t.successRatio, t.nonPepperBids], id, data)!;
         return { 
           ...award, 
-          winner: qualifyingTeams[0].team.name,
-          statDetails: calculateAwardStats(award.id, qualifyingTeams[0].team.name, data)
+          winner: best.team.name,
+          statDetails: calculateAwardStats(award.id, best.team.name, data)
         };
       }
       
@@ -976,51 +1012,39 @@ export function evaluateAward(award: AwardDefinition, data: AwardTrackingData): 
       case 'dynamic_duo': {
         // Both teammates each scored >=10 net offensive points (net points on hands they bid).
         // The opposite of footprints_in_the_sand (one partner carrying the other).
-        const players = Object.values(data.playerStats);
-        for (let teamIndex = 0; teamIndex < teamStats.length; teamIndex++) {
-          const teammates = players.filter(p => p.team === teamIndex);
-          if (teammates.length !== 2) continue;
-          if (teammates.every(p => p.netPoints >= 10)) {
-            return {
-              ...award,
-              winner: teamStats[teamIndex].name,
-              statDetails: calculateAwardStats(award.id, teamStats[teamIndex].name, data)
-            };
-          }
-        }
-        return null;
+        const duos = teamStats.flatMap((team, teamIndex) => {
+          const mates = partners(teamIndex, data);
+          return mates && mates.every(p => p.netPoints >= 10)
+            ? [{ name: team.name, total: mates[0].netPoints + mates[1].netPoints }] : [];
+        });
+        const best = pickBest(duos, d => [d.total], id, data);
+        return best && {
+          ...award,
+          winner: best.name,
+          statDetails: calculateAwardStats(award.id, best.name, data)
+        };
       }
+
 
       case 'great_minds': {
         // Both teammates share a most-called trump (incl. no-trump), each with >=3 bids in it.
-        const modalTrump = (p: { trumpBids: Record<string, { attempts: number }> }) => {
-          let suit = '';
-          let count = 0;
-          for (const [s, rec] of Object.entries(p.trumpBids)) {
-            if (rec.attempts > count) { count = rec.attempts; suit = s; }
-          }
-          return { suit, count };
+        const pairs = teamStats.flatMap((team, teamIndex) => {
+          const mates = partners(teamIndex, data);
+          const shared = mates && sharedFavoriteTrump(...mates);
+          return shared ? [{ name: team.name, bids: shared.bids }] : [];
+        });
+        const best = pickBest(pairs, p => [p.bids], id, data);
+        return best && {
+          ...award,
+          winner: best.name,
+          statDetails: calculateAwardStats(award.id, best.name, data)
         };
-        const players = Object.values(data.playerStats);
-        for (let teamIndex = 0; teamIndex < teamStats.length; teamIndex++) {
-          const teammates = players.filter(p => p.team === teamIndex);
-          if (teammates.length !== 2) continue;
-          const a = modalTrump(teammates[0]);
-          const b = modalTrump(teammates[1]);
-          if (a.suit && a.suit === b.suit && a.count >= 3 && b.count >= 3) {
-            return {
-              ...award,
-              winner: teamStats[teamIndex].name,
-              statDetails: calculateAwardStats(award.id, teamStats[teamIndex].name, data)
-            };
-          }
-        }
-        return null;
       }
+
 
       case 'misery_loves_company': {
         // Both teammates each went set on >=2 unforced (non-pepper-round) offensive bids.
-        const playerNames = Object.keys(data.playerStats);
+        const playerNames = playerNamesOf(data);
         const setsByName: Record<string, number> = {};
         data.hands.forEach((hand, handIndex) => {
           if (isPepperRound(handIndex) || !isHandComplete(hand)) return;
@@ -1036,19 +1060,16 @@ export function evaluateAward(award: AwardDefinition, data: AwardTrackingData): 
             }
           } catch { /* skip malformed hands */ }
         });
-        const players = Object.values(data.playerStats);
-        for (let teamIndex = 0; teamIndex < teamStats.length; teamIndex++) {
-          const teammates = players.filter(p => p.team === teamIndex);
-          if (teammates.length !== 2) continue;
-          if (teammates.every(p => (setsByName[p.name] ?? 0) >= 2)) {
-            return {
-              ...award,
-              winner: teamStats[teamIndex].name,
-              statDetails: calculateAwardStats(award.id, teamStats[teamIndex].name, data)
-            };
-          }
-        }
-        return null;
+        const sunk = teamStats.flatMap((team, teamIndex) => {
+          const sets = (partners(teamIndex, data) ?? []).map(p => setsByName[p.name] ?? 0);
+          return sets.length === 2 && sets.every(n => n >= 2) ? [{ name: team.name, total: sets[0]! + sets[1]! }] : [];
+        });
+        const worst = pickBest(sunk, t => [t.total], id, data);
+        return worst && {
+          ...award,
+          winner: worst.name,
+          statDetails: calculateAwardStats(award.id, worst.name, data)
+        };
       }
 
       case 'brick_wall': {
@@ -1065,7 +1086,7 @@ export function evaluateAward(award: AwardDefinition, data: AwardTrackingData): 
           } catch { /* skip malformed hands */ }
         });
         if (walls[0] === 0 && walls[1] === 0) return null;
-        const best = walls[0] >= walls[1] ? 0 : 1;
+        const best = pickBest([0, 1], team => [walls[team]!], id, data)!;
         return {
           ...award,
           winner: teamStats[best].name,
@@ -1086,7 +1107,7 @@ export function evaluateAward(award: AwardDefinition, data: AwardTrackingData): 
               const { bidWinner, decision, tricks } = decodeHand(hand);
               // Only count hands where this team was bidding and negotiated
               const bidderTeamIndex = (bidWinner - 1) % 2;
-              const teamIndex = Object.values(data.teamStats).indexOf(team);
+              const teamIndex = teamsOf(data).indexOf(team);
               
               if (bidderTeamIndex === teamIndex && decision === 'F' && tricks > 0) {
                 // This was a negotiation where the team gave away tricks
@@ -1108,10 +1129,7 @@ export function evaluateAward(award: AwardDefinition, data: AwardTrackingData): 
         if (qualifyingTeams.length === 0) return null;
         
         // Find team that gave away the most points
-        const winner = qualifyingTeams.reduce((most, current) => 
-          current.pointsGivenInNegotiations > most.pointsGivenInNegotiations ? current : most, 
-          qualifyingTeams[0]
-        );
+        const winner = pickBest(qualifyingTeams, t => [t.pointsGivenInNegotiations], id, data)!;
         
         return { 
           ...award, 
@@ -1163,9 +1181,7 @@ export function evaluateAward(award: AwardDefinition, data: AwardTrackingData): 
         const qualifyingTeams = teamStats.filter(team => team.totalDefenses >= 5); // Higher minimum for series
         if (qualifyingTeams.length === 0) return null;
 
-        const winner = qualifyingTeams.reduce((best, current) =>
-          current.defensiveSuccessRate > best.defensiveSuccessRate ? current : best
-        );
+        const winner = pickBest(qualifyingTeams, t => [t.defensiveSuccessRate, t.totalDefenses], id, data)!;
 
         // A "specialist" must defend better than a coin flip — not merely be the highest of two poor
         // rates. Without a floor this fires every series.
@@ -1194,109 +1210,44 @@ export function evaluateAward(award: AwardDefinition, data: AwardTrackingData): 
       }
 
       case 'punching_bag': {
-        // Team that most frequently went set when defending against 4/5 bids
-        // (series dubious award). NOTE: this is declared `type: 'team'`, so its case MUST live in
-        // the team switch — it previously sat in the player switch and was therefore unreachable
-        // (evaluateAward dispatches on award.type), so the award could never be given.
-        const teamsWithDefensiveSets = Object.values(data.teamStats).map(team => {
-          let defensiveSets = 0;
-          let defensiveOpportunities = 0;
-          const teamIndex = Object.values(data.teamStats).indexOf(team);
-
-          data.hands.forEach(hand => {
-            if (!isHandComplete(hand)) return;
-
-            try {
-              const { bidWinner, bid, decision } = decodeHand(hand);
-              const bidderTeamIndex = (bidWinner - 1) % 2;
-              const defendingTeamIndex = 1 - bidderTeamIndex;
-
-              // Check if this team was defending against a 4 or 5 bid that was played
-              if (defendingTeamIndex === teamIndex &&
-                  (bid === 4 || bid === 5 || bid === 'P') &&
-                  decision === 'P') {
-
-                defensiveOpportunities++;
-                const [score1, score2] = calculateScore(hand);
-                const defendingTeamScore = teamIndex === 0 ? score1 : score2;
-
-                // If defending team score is negative, they went set
-                if (defendingTeamScore < 0) {
-                  defensiveSets++;
-                }
-              }
-            } catch {
-              // Skip invalid hands
-            }
-          });
-
-          return { team, defensiveSets, defensiveOpportunities };
-        });
-
-        // Filter teams with at least 2 defensive sets against 4/5 bids
-        const qualifyingTeams = teamsWithDefensiveSets.filter(item => item.defensiveSets >= 2);
-        if (qualifyingTeams.length === 0) return null;
-
-        // Find team with most defensive sets
-        const winner = qualifyingTeams.reduce((most, current) =>
-          current.defensiveSets > most.defensiveSets ? current : most
-        );
-
-        return {
+        // Team most often shut out defending a 4/5 bid it could have folded (min 2). NOTE: this is
+        // declared `type: 'team'`, so its case MUST live in the team switch (evaluateAward
+        // dispatches on award.type) — it was once in the player switch and could never be given.
+        const bags = teamStats
+          .map((team, teamIndex) => ({ name: team.name, shutouts: avoidableShutouts(teamIndex, data) }))
+          .filter(t => t.shutouts >= 2);
+        const worst = pickBest(bags, t => [t.shutouts], id, data);
+        return worst && {
           ...award,
-          winner: winner.team.name,
-          statDetails: calculateAwardStats(award.id, winner.team.name, data)
+          winner: worst.name,
+          statDetails: calculateAwardStats(award.id, worst.name, data)
         };
       }
+
     }
   }
 
   // Player-specific awards
   if (type === 'player') {
-    const playerStats = Object.values(data.playerStats);
+    const playerStats = playersOf(data);
     if (playerStats.length === 0) return null;
     
     switch (id) {
       case 'trump_master': {
-        // Player with highest suited trump success rate
-        const qualifyingPlayers = playerStats.filter(player => {
-          // Check for players with at least 3 suited bids (not including N)
-          const suitedBids = Object.entries(player.trumpBids)
-            .filter(([suit]) => suit !== 'N')
-            .reduce((sum, [, data]) => sum + data.attempts, 0);
-          
-          return suitedBids >= 3;
-        });
-        
-        if (qualifyingPlayers.length === 0) return null;
-        
-        // Calculate each player's suited trump success rate
-        const playersWithRates = qualifyingPlayers.map(player => {
-          const suitedAttempts = Object.entries(player.trumpBids)
-            .filter(([suit]) => suit !== 'N')
-            .reduce((sum, [, data]) => sum + data.attempts, 0);
-          
-          const suitedSuccesses = Object.entries(player.trumpBids)
-            .filter(([suit]) => suit !== 'N')
-            .reduce((sum, [, data]) => sum + data.successes, 0);
-          
-          const successRate = suitedSuccesses / suitedAttempts;
-          
-          return { player, successRate };
-        });
-        
-        const winnerData = playersWithRates.reduce((best, current) => 
-          current.successRate > best.successRate ? current : best
-        );
-        
-        if (winnerData.successRate === 0) return null;
-        
-        return { 
-          ...award, 
-          winner: winnerData.player.name,
-          statDetails: calculateAwardStats(award.id, winnerData.player.name, data)
+        // Highest suited (non-no-trump) success rate, min 3 bids. A "master" must actually be good:
+        // without the 70% floor someone qualified in ~99% of games, sometimes at 33%.
+        const masters = playerStats
+          .map(player => ({ name: player.name, ...suitedBids(player) }))
+          .filter(p => p.attempts >= 3 && p.successes / p.attempts >= 0.7);
+        const best = pickBest(masters, p => [p.successes / p.attempts, p.attempts], id, data);
+        return best && {
+          ...award,
+          winner: best.name,
+          statDetails: calculateAwardStats(award.id, best.name, data)
         };
       }
+      
+
       
       case 'bid_royalty': {
         // Player who DOMINATED the bidding: the most bids won (min 3), with a clear untied lead.
@@ -1331,15 +1282,7 @@ export function evaluateAward(award: AwardDefinition, data: AwardTrackingData): 
         const qualifyingPlayers = playerStats.filter(player => player.bigFours >= 2);
         if (qualifyingPlayers.length === 0) return null;
         
-        // Find the maximum number of Big Fours
-        const maxBigFours = Math.max(...qualifyingPlayers.map(p => p.bigFours));
-        
-        // Get all players with the maximum Big Fours (in case of ties)
-        const topPlayers = qualifyingPlayers.filter(p => p.bigFours === maxBigFours);
-
-        // Deterministic tie-break: pick the first tied player by name so the
-        // same completed game always yields the same winner across re-renders.
-        const winner = [...topPlayers].sort((a, b) => a.name.localeCompare(b.name))[0];
+        const winner = pickBest(qualifyingPlayers, p => [p.bigFours], id, data)!;
         
         return { 
           ...award, 
@@ -1349,47 +1292,28 @@ export function evaluateAward(award: AwardDefinition, data: AwardTrackingData): 
       }
       
       case 'shoot_for_the_moons': {
-        // Player who successfully bid at least 2 moons/double moons in a single game
-        const qualifyingPlayers = playerStats.filter(player => {
-          let successfulHighValueBids = 0;
-          
-          data.hands.forEach(hand => {
-            if (!isHandComplete(hand)) return;
-            
-            try {
+        // Player with the most successful moons/double moons in a single game (min 2)
+        const shooters = playerStats
+          .map((player, index) => ({
+            name: player.name,
+            moons: data.hands.filter(hand => {
+              if (!isHandComplete(hand)) return false;
               const { bidWinner, bid } = decodeHand(hand);
-              const playerNames = Object.keys(data.playerStats);
-              const playerIndex = playerNames.indexOf(player.name) + 1;
-              
-              if (bidWinner === playerIndex && (bid === 'M' || bid === 'D')) {
-                const [score1, score2] = calculateScore(hand);
-                const bidderTeamIndex = (bidWinner - 1) % 2;
-                const bidderScore = bidderTeamIndex === 0 ? score1 : score2;
-                
-                // If bid was successful (not set)
-                if (bidderScore >= 0) {
-                  successfulHighValueBids++;
-                }
-              }
-            } catch {
-              // Skip invalid hands
-            }
-          });
-          
-          return successfulHighValueBids >= 2;
-        });
-        
-        if (qualifyingPlayers.length === 0) return null;
-
-        // Deterministic tie-break: pick the first qualifying player by name.
-        const winner = [...qualifyingPlayers].sort((a, b) => a.name.localeCompare(b.name))[0];
-
-        return {
+              return bidWinner === index + 1 && (bid === 'M' || bid === 'D') &&
+                calculateScore(hand)[index % 2]! > 0;
+            }).length
+          }))
+          .filter(p => p.moons >= 2);
+        const best = pickBest(shooters, p => [p.moons], id, data);
+        return best && {
           ...award,
-          winner: winner.name,
-          statDetails: calculateAwardStats(award.id, winner.name, data)
+          winner: best.name,
+          statDetails: calculateAwardStats(award.id, best.name, data)
         };
       }
+
+      
+
 
       case 'footprints_in_the_sand': {
         // Player whose team won but partner contributed 25% or less of combined net points
@@ -1429,7 +1353,7 @@ export function evaluateAward(award: AwardDefinition, data: AwardTrackingData): 
       case 'playing_it_safe': {
         // Player with 80%+ of successful non-pepper bids as 4-bids, min 5 successful.
         // Compute each player's ratio in a single pass, then qualify and rank.
-        const playerNames = Object.keys(data.playerStats);
+        const playerNames = playerNamesOf(data);
         const playersWithRatios = playerStats.map(player => {
           let successfulNonPepper4Bids = 0;
           let totalSuccessfulNonPepperBids = 0;
@@ -1468,9 +1392,7 @@ export function evaluateAward(award: AwardDefinition, data: AwardTrackingData): 
         if (qualifyingPlayers.length === 0) return null;
 
         // Find player with highest percentage of 4-bids
-        const winner = qualifyingPlayers.reduce((highest, current) =>
-          current.ratio > highest.ratio ? current : highest
-        );
+        const winner = pickBest(qualifyingPlayers, p => [p.ratio, p.totalSuccessfulNonPepperBids], id, data)!;
 
         return {
           ...award,
@@ -1480,9 +1402,9 @@ export function evaluateAward(award: AwardDefinition, data: AwardTrackingData): 
       }
       
       case 'no_trump_no_problem': {
-        // Player who bid no-trump 50%+ of the time, min 4 bids.
+        // Player who bid no-trump 60%+ of the time, with at least 3 no-trump bids.
         // Compute each player's ratio in a single pass, then qualify and rank.
-        const playerNames = Object.keys(data.playerStats);
+        const playerNames = playerNamesOf(data);
         const playersWithRatios = playerStats.map(player => {
           let noTrumpBids = 0;
           let totalBids = 0;
@@ -1505,18 +1427,16 @@ export function evaluateAward(award: AwardDefinition, data: AwardTrackingData): 
           });
 
           const ratio = totalBids > 0 ? noTrumpBids / totalBids : 0;
-          return { player, ratio, totalBids };
+          return { player, ratio, noTrumpBids };
         });
 
         const qualifyingPlayers = playersWithRatios.filter(
-          p => p.totalBids >= 4 && p.ratio >= 0.5
+          p => p.noTrumpBids >= 3 && p.ratio >= 0.6
         );
         if (qualifyingPlayers.length === 0) return null;
 
         // Find player with highest percentage of no-trump bids
-        const winner = qualifyingPlayers.reduce((highest, current) =>
-          current.ratio > highest.ratio ? current : highest
-        );
+        const winner = pickBest(qualifyingPlayers, p => [p.ratio, p.noTrumpBids], id, data)!;
 
         return {
           ...award,
@@ -1526,25 +1446,20 @@ export function evaluateAward(award: AwardDefinition, data: AwardTrackingData): 
       }
       
       case 'overreaching': {
-        // Player with highest average failed bid value
-        const qualifyingPlayers = playerStats.filter(player => player.failedBidValues.length >= 2);
-        if (qualifyingPlayers.length === 0) return null;
-        
-        const playersWithAvgs = qualifyingPlayers.map(player => {
-          const avgFailedBidValue = player.failedBidValues.reduce((sum, val) => sum + val, 0) / player.failedBidValues.length;
-          return { player, avgFailedBidValue };
-        });
-        
-        const winnerData = playersWithAvgs.reduce((highest, current) => 
-          current.avgFailedBidValue > highest.avgFailedBidValue ? current : highest
-        );
-        
-        return { 
-          ...award, 
-          winner: winnerData.player.name,
-          statDetails: calculateAwardStats(award.id, winnerData.player.name, data)
+        // Highest average value among failed bids the player chose to make (min 2). The average must
+        // be at least 5: failing a couple of minimum bids isn't reaching for much.
+        const reachers = playerStats
+          .map(player => ({ name: player.name, failed: failedChosenBids(player.name, data) }))
+          .filter(p => p.failed.length >= 2 && average(p.failed) >= 5);
+        const worst = pickBest(reachers, p => [average(p.failed), p.failed.length], id, data);
+        return worst && {
+          ...award,
+          winner: worst.name,
+          statDetails: calculateAwardStats(award.id, worst.name, data)
         };
       }
+      
+
       
       case 'false_confidence': {
         // Player with the most failed no-trump bids — min 2, so it rewards a PATTERN of over-
@@ -1556,11 +1471,7 @@ export function evaluateAward(award: AwardDefinition, data: AwardTrackingData): 
         
         if (qualifyingPlayers.length === 0) return null;
         
-        const winner = qualifyingPlayers.reduce((most, current) => {
-          const mostFailedNoTrumps = most.trumpBids['N'] ? most.trumpBids['N'].attempts - most.trumpBids['N'].successes : 0;
-          const currFailedNoTrumps = current.trumpBids['N'] ? current.trumpBids['N'].attempts - current.trumpBids['N'].successes : 0;
-          return currFailedNoTrumps > mostFailedNoTrumps ? current : most;
-        });
+        const winner = pickBest(qualifyingPlayers, p => [p.trumpBids['N']!.attempts - p.trumpBids['N']!.successes], id, data)!;
         
         return { 
           ...award, 
@@ -1590,46 +1501,21 @@ export function evaluateAward(award: AwardDefinition, data: AwardTrackingData): 
       }
       
       case 'suit_specialist': {
-        // Player with highest success rate in any one suit
-        const qualifyingPlayers = playerStats.filter(player => {
-          // Check if any suit has at least 5 bids (tightened from 4 — this award was ~97% eligible)
-          return Object.values(player.trumpBids).some(data => data.attempts >= 5);
+        // Best success rate in a single suit (not no-trump) bid at least 5 times. They must actually
+        // be GOOD in it (>=70%), not merely the least-bad of the qualifiers.
+        const specialists = playerStats.flatMap(player => {
+          const best = bestSuit(player);
+          return best && best.rate >= 0.7 ? [{ name: player.name, ...best }] : [];
         });
-        
-        if (qualifyingPlayers.length === 0) return null;
-        
-        // Find the best success rate for each player's best suit
-        const playersWithBestSuit = qualifyingPlayers.map(player => {
-          let bestSuit = '';
-          let bestSuccessRate = 0;
-          
-          Object.entries(player.trumpBids).forEach(([suit, data]) => {
-            if (data.attempts >= 5) {
-              const successRate = data.successes / data.attempts;
-              if (successRate > bestSuccessRate) {
-                bestSuccessRate = successRate;
-                bestSuit = suit;
-              }
-            }
-          });
-          
-          return { player, bestSuit, bestSuccessRate };
-        });
-        
-        const winnerData = playersWithBestSuit.reduce((best, current) =>
-          current.bestSuccessRate > best.bestSuccessRate ? current : best
-        );
-
-        // A specialist must actually be GOOD in their suit (>=70%), not merely the least-bad of the
-        // qualifiers. Tightened from 60% (with the 5-bid minimum) because this fired ~97% of series.
-        if (winnerData.bestSuccessRate < 0.7) return null;
-        
-        return { 
-          ...award, 
-          winner: winnerData.player.name,
-          statDetails: calculateAwardStats(award.id, winnerData.player.name, data)
+        const best = pickBest(specialists, p => [p.rate, p.attempts], id, data);
+        return best && {
+          ...award,
+          winner: best.name,
+          statDetails: calculateAwardStats(award.id, best.name, data)
         };
       }
+      
+
       
       case 'pepper_perfect': {
         // Perfect pepper round record
@@ -1641,8 +1527,9 @@ export function evaluateAward(award: AwardDefinition, data: AwardTrackingData): 
         
         if (qualifyingPlayers.length === 0) return null;
 
-        // Deterministic tie-break: pick the first qualifying player by name.
-        const player = [...qualifyingPlayers].sort((a, b) => a.name.localeCompare(b.name))[0];
+        // Most successful pepper bids; partners often tie on opponents set, since they share those.
+        const player = pickBest(
+          qualifyingPlayers, p => [p.pepperRoundBids.successes, p.pepperRoundBids.opponents_set], id, data);
         return player ? {
           ...award, 
           winner: player.name,
@@ -1665,11 +1552,7 @@ export function evaluateAward(award: AwardDefinition, data: AwardTrackingData): 
 
         if (qualifyingPlayers.length === 0) return null;
 
-        const winner = qualifyingPlayers.reduce((most, current) => {
-          const mostFailed = countMoonFailures(most);
-          const currFailed = countMoonFailures(current);
-          return currFailed > mostFailed ? current : most;
-        });
+        const winner = pickBest(qualifyingPlayers, p => [countMoonFailures(p)], id, data)!;
         
         return { 
           ...award, 
@@ -1693,9 +1576,7 @@ export function evaluateAward(award: AwardDefinition, data: AwardTrackingData): 
           return { player, stdDev };
         });
         
-        const winnerData = playersWithStdDev.reduce((highest, current) =>
-          current.stdDev > highest.stdDev ? current : highest
-        );
+        const winnerData = pickBest(playersWithStdDev, p => [p.stdDev], id, data)!;
 
         // Require genuinely wild swings, not just the highest of several steady players.
         if (winnerData.stdDev < 6) return null;
@@ -1710,7 +1591,7 @@ export function evaluateAward(award: AwardDefinition, data: AwardTrackingData): 
       case 'moonshot': {
         // Player with the most SUCCESSFUL moon/double-moon bids across the series (min 2). The
         // positive counterpart to moon_struck.
-        const playerNames = Object.keys(data.playerStats);
+        const playerNames = playerNamesOf(data);
         const moonsByName: Record<string, number> = {};
         data.hands.forEach(hand => {
           if (!isHandComplete(hand)) return;
@@ -1729,9 +1610,7 @@ export function evaluateAward(award: AwardDefinition, data: AwardTrackingData): 
         });
         const qualifying = playerStats.filter(p => (moonsByName[p.name] ?? 0) >= 2);
         if (qualifying.length === 0) return null;
-        const winner = qualifying.reduce((most, cur) =>
-          (moonsByName[cur.name] ?? 0) > (moonsByName[most.name] ?? 0) ? cur : most
-        );
+        const winner = pickBest(qualifying, p => [moonsByName[p.name] ?? 0], id, data)!;
         return {
           ...award,
           winner: winner.name,
@@ -1740,21 +1619,26 @@ export function evaluateAward(award: AwardDefinition, data: AwardTrackingData): 
       }
 
       case 'big_talker': {
-        // Player with the most failed bids across the series (min 3). Reliable dubious coverage.
-        const qualifying = playerStats.filter(p => p.bidsFailed >= 3);
-        if (qualifying.length === 0) return null;
-        const winner = qualifying.reduce((most, cur) => cur.bidsFailed > most.bidsFailed ? cur : most);
-        return {
+        // Player with the most failed bids across the series (min 3), counting only bids they chose
+        // to make: forced pepper bids alone used to qualify someone in nearly every series.
+        const talkers = playerStats
+          .map(player => ({ name: player.name, failed: failedChosenBids(player.name, data).length }))
+          .filter(p => p.failed >= 3);
+        const worst = pickBest(talkers, p => [p.failed], id, data);
+        return worst && {
           ...award,
-          winner: winner.name,
-          statDetails: calculateAwardStats(award.id, winner.name, data)
+          winner: worst.name,
+          statDetails: calculateAwardStats(award.id, worst.name, data)
         };
       }
+
+      
+
 
       case 'reeks_of_weakness': {
         // Player who WON THE BID (not necessarily the hand) with >=2 six-bids in a single game.
         // A strong hand bids a moon; a 6-bid hedges against the opponents stealing a trick or two.
-        const playerNames = Object.keys(data.playerStats);
+        const playerNames = playerNamesOf(data);
         const sixBidsByName: Record<string, number> = {};
         data.hands.forEach(hand => {
           if (!isHandComplete(hand)) return;
@@ -1769,10 +1653,7 @@ export function evaluateAward(award: AwardDefinition, data: AwardTrackingData): 
         });
         const qualifying = playerStats.filter(p => (sixBidsByName[p.name] ?? 0) >= 2);
         if (qualifying.length === 0) return null;
-        const maxSix = Math.max(...qualifying.map(p => sixBidsByName[p.name] ?? 0));
-        const top = qualifying.filter(p => (sixBidsByName[p.name] ?? 0) === maxSix);
-        // Deterministic tie-break by name so a completed game always yields the same winner.
-        const winner = [...top].sort((a, b) => a.name.localeCompare(b.name))[0];
+        const winner = pickBest(qualifying, p => [sixBidsByName[p.name] ?? 0], id, data)!;
         return {
           ...award,
           winner: winner.name,
@@ -1785,10 +1666,7 @@ export function evaluateAward(award: AwardDefinition, data: AwardTrackingData): 
         // summed team score across every hand they bid). Most-negative total wins.
         const qualifying = playerStats.filter(p => p.netPoints < 0);
         if (qualifying.length === 0) return null;
-        const minNet = Math.min(...qualifying.map(p => p.netPoints));
-        const worst = qualifying.filter(p => p.netPoints === minNet);
-        // Deterministic tie-break by name.
-        const winner = [...worst].sort((a, b) => a.name.localeCompare(b.name))[0];
+        const winner = pickBest(qualifying, p => [-p.netPoints], id, data)!;
         return {
           ...award,
           winner: winner.name,
