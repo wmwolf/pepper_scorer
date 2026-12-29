@@ -76,11 +76,12 @@ function reason(action: Action, d: Decision, view: SeatView, scores: readonly [n
       if (action.level >= 3) {
         return `Bid ${aBid(action.level)}. With ${calling}, this hand has a real chance to take every trick.`;
       }
-      const stretch = value < TRICKS_NEEDED[action.level] - 0.5;
-      const why = !stretch ? ''
+      const spare = value - (call.trump === NO_TRUMP ? TUNED.bidNoTrump : TUNED.bid)[action.level];
+      const why = spare >= 0.2 || action.level > 1 ? ''
         : wins(them + (level >= 0 ? BID_POINTS[level] : 4), us)
-          ? ' It\'s a stretch, but letting them have the bid could lose the game.'
-          : ' It\'s a slight stretch, but worth the risk.';
+          ? ' It\'s risky, but letting them have the bid could lose the game.'
+          : ` It's a close call: a bid like this goes set ${spare < -0.15 ? 'at least one time in three' : 'about one time in four'}, so ${
+            action.level === 1 && level < 0 && value >= TUNED.bid[0] + 0.2 ? 'a 4' : 'a pass'} is reasonable too.`;
       return `Bid ${BID_WORDS[action.level]}. With ${calling}, your hand is good for ${worth}, counting the card your partner will pass you.${why}${bowerless(hand, call.trump)}`;
     }
     case 'trump': {
@@ -110,7 +111,7 @@ function reason(action: Action, d: Decision, view: SeatView, scores: readonly [n
           : 'It\'s a low card from a short suit, so you\'ll miss it least.';
       return `Give up the ${cardWords(action.card, trump)}. ${why}`;
     }
-    case 'talk': return talkReason(hand, trump, say(action.talk));
+    case 'talk': return talkReason(hand, trump, say(action.talk, trump));
     case 'defend': {
       const foldLoses = wins(them + BID_POINTS[level], us);
       const sure = view.talk.reduce((n, t) => n + t.talk.on, 0);
@@ -171,7 +172,7 @@ function talkReason(hand: Card[], trump: number, words: string): string {
     if (powers.length === 0) return;
     const cards = hand.filter(c => SUIT_OF[trump][c] === suit).sort((a, b) => POWER[trump][b] - POWER[trump][a]);
     const t = announce(cards, trump);
-    const said = say(t);
+    const said = say(t, trump);
     if (said === 'Nothing.') return;
     const held = t.on === 2 ? 'both bowers'
       : `the ${cardWords(cards[0], trump)}${powers[0] > LEFT ? '' : `, ${depth(cards.length)},`}`; // the right needs no guard

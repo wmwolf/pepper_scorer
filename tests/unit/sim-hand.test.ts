@@ -231,6 +231,11 @@ describe('table talk', () => {
     expect(t({ off: 1, longOff: 1 })).toBe('One off and one long off.');
     expect(t({ on: 1, off: 2 })).toBe('One on and two off.');
     expect(t({})).toBe('Nothing.');
+    const nt = (parts: Partial<Talk>) => say({ ...NOTHING, ...parts }, N);
+    expect(nt({ off: 1, longOff: 1 })).toBe('One stop and one long.');
+    expect(nt({ off: 2 })).toBe('Two stops.');
+    expect(nt({ longOff: 1 })).toBe('One long stop.');
+    expect(nt({})).toBe('Nothing.');
   });
 
   it('bots always stay on a real on-suit stop, but not on a lone side ace', () => {

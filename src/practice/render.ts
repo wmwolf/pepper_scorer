@@ -82,7 +82,7 @@ export function saying(h: HandState): Record<number, { text: string; quiet?: boo
   }
   if (h.tricks.length > 0 || (h.play && h.trick.length > 0)) return said;
   if (h.talk.length === 0 && h.play === null) said[h.bidder] = { text: `${sentence(TRUMP_WORDS[h.trump])}!` };
-  for (const t of h.talk) said[t.seat] = { text: say(t.talk) };
+  for (const t of h.talk) said[t.seat] = { text: say(t.talk, h.trump) };
   if (h.talk.length < 2) return said;
   const defender = h.speakers.find(x => teamOf(x) !== teamOf(h.bidder)) ?? seatAfter(h.bidder, 1);
   if (h.asked > 0) said[defender] = { text: h.refusedTwo ? 'Just one, then?' : `Give us ${NUMBER_WORDS[h.asked]}?` };
@@ -238,13 +238,13 @@ function decisionHtml(s: Session, d: Decision, screen: Screen): string {
         + acts(btn(label, 'confirm', '', '', screen.picked === null ? 'disabled' : ''));
     }
     case 'talk': {
-      const parts: Array<[keyof Talk, string]> = [['on', 'On'], ['longOn', 'Long on'], ['off', 'Off'], ['longOff', 'Long off']];
+      const parts: Array<[keyof Talk, string]> = h.trump === NO_TRUMP ? [['off', 'Stops'], ['longOff', 'Long stops']]
+        : [['on', 'On'], ['longOn', 'Long on'], ['off', 'Off'], ['longOff', 'Long off']];
       const some = parts.some(([k]) => screen.talk[k] > 0);
-      const noTrump = h.trump === NO_TRUMP;
       return ask('What stops do you have?', 'Tell your partner. The other team can hear you too.')
         + `<div class="pt-talk">${parts.map(([k, label]) => `<button type="button" data-do="stop" data-arg="${k}" class="${screen.talk[k] ? 'some' : ''}"`
-          + ` aria-label="${label}: ${screen.talk[k]}. Tap to add one." ${noTrump && k.toLowerCase().includes('on') && k !== 'longOff' ? 'disabled style="opacity:.35"' : ''}>${label}<b>${screen.talk[k]}</b></button>`).join('')}</div>`
-        + acts((some ? btn('Clear', 'clear', '', 'plain') : '') + btn(`Say "${say(screen.talk)}"`, 'talk'));
+          + ` aria-label="${label}: ${screen.talk[k]}. Tap to add one.">${label}<b>${screen.talk[k]}</b></button>`).join('')}</div>`
+        + acts((some ? btn('Clear', 'clear', '', 'plain') : '') + btn(`Say "${say(screen.talk, h.trump)}"`, 'talk'));
     }
     case 'defend': {
       const partner = nameOf(s, partnerOf(s.me));

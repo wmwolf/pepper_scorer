@@ -193,6 +193,18 @@ describe('practice game', () => {
     expect(h.text).toContain('a lot of hearts, but neither bower');
   });
 
+  it('owns up when a bid is a coin flip', () => {
+    const bidHint = (cards: string) => {
+      const mine = parseHand(cards);
+      const rest = Array.from({ length: 24 }, (_, c) => c).filter(c => !mine.includes(c));
+      const hand = startHand(4, false, [mine, rest.slice(0, 6), rest.slice(6, 12), rest.slice(12)]);
+      return hint(nextDecision(hand)!, viewFor(hand, 1), [0, 0], () => 0.5).text;
+    };
+    expect(bidHint('JC KC 9C KH JD KS')).toMatch(/^Bid 4\..*close call.*one time in four, so a pass is reasonable too/);
+    expect(bidHint('JC KC 9C AH JD KS')).toMatch(/^Bid 4\./);
+    expect(bidHint('JC KC 9C AH JD KS')).not.toContain('close call');
+  });
+
   it('describes stops the way players do', () => {
     const talkHint = (cards: string) => {
       const mine = parseHand(cards);

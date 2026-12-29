@@ -77,6 +77,11 @@ No trump differs for the moons: 4.7 for a moon and 5.45 for a double.
 **Never bid 6 or more in a suit without the right bower** (`sixNeedsRight`), short of desperation. Those bids went set 70%
 of the time and lost 3 points each. The rule costs nothing.
 
+**Bids right at the bar are close calls.** 4s and 5s within 0.2 of it go set about one time in four, against 6-10% from
+0.3 up (more in no trump). Right-king-nine of clubs with two bare side kings is worth exactly 4.0: a 4 gains 0.0 to 0.6 points
+over passing, depending on the seat, and goes set 25-29% of the time. Raising the bar for suited 4s to 4.1 costs 0.2 points of win rate and
+to 4.3 costs 0.9, and overall set rates don't fall, so the bar stays and the hint says it's close.
+
 **Two trumps need 0.4 more** (`twoTrumps`). Such a hand is worth what it looks like, but passing it costs nothing, where passing
 three or more trumps costs about a point. Right bower and 9 with an ace-10 on the side, and nothing else, loses 2 points on a 4.
 
@@ -153,8 +158,8 @@ partner too, so bots are honest.
 | Side ace guarded, side king guarded | one off | 0.5 |
 | Side ace three or four deep, side queen three deep | long off | 0.25 |
 | Side king three deep | nothing (long off to a stubborn player) | 0.25 |
-| No trump: ace up to three deep, king guarded | one off | 1 |
-| No trump: longer ace, king or queen three deep | long off | 0.5 |
+| No trump: ace up to three deep, king guarded | one stop | 1 |
+| No trump: longer ace, king or queen three deep | one long stop | 0.5 |
 
 "Guarded" is one card under it; from three cards on, count the suit ("three deep"). Bill counts a guarded king as a plain
 stop, so the bots do too, although it takes a trick less often than an ace does. It costs them about 0.3 points of win rate.
