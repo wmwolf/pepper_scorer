@@ -137,6 +137,7 @@ function reason(action: Action, d: Decision, view: SeatView, scores: readonly [n
         ? 'so you can expect to make the bid without giving anything away' : 'which gives you a fair chance of making it, so don\'t give points away'}.`;
     }
     case 'refused': {
+      if (action.choice === 'ask') return 'Ask for one. They wouldn\'t give two, but one is cheaper, and asking costs you nothing.';
       if (action.choice === 'fold') return 'Fold. You were hoping for a free trick, but you don\'t have enough stops to risk playing.';
       if (heardStops(view) < TUNED.stayRefused[level]) return 'Play. Folding would give them the points they need to win the game.';
       return 'Play. You have enough stops between you to expect a trick.';
@@ -160,6 +161,10 @@ function noTrumpReason(hand: Card[]): string {
   return aces.length ? 'Your ace can\'t be trumped, and the bowers are just jacks.' : 'No suit is strong enough to be trump.';
 }
 
+/** "guarded" is one card under it; from three cards on, players count the suit: "three deep". */
+const depth = (cards: number): string => (
+  cards === 1 ? 'alone' : cards === 2 ? 'guarded' : `${NUMBER_WORDS[cards]} deep`);
+
 function talkReason(hand: Card[], trump: number, words: string): string {
   const parts: string[] = [];
   bySuit(hand, trump).forEach((powers, suit) => {
@@ -168,9 +173,8 @@ function talkReason(hand: Card[], trump: number, words: string): string {
     const t = announce(cards, trump);
     const said = say(t);
     if (said === 'Nothing.') return;
-    const guard = cards.length - 1;
     const held = t.on === 2 ? 'both bowers'
-      : `the ${cardWords(cards[0], trump)}${guard > 0 ? ` with ${NUMBER_WORDS[guard]} more` : ' alone'}`;
+      : `the ${cardWords(cards[0], trump)}${powers[0] > LEFT ? '' : `, ${depth(cards.length)},`}`; // the right needs no guard
     parts.push(`${held} is ${said.slice(0, -1).toLowerCase()}`.replace('both bowers is', 'both bowers are'));
   });
   if (parts.length === 0) return 'Say "nothing." You don\'t have a card or suit likely to stop them.';

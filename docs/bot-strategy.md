@@ -147,11 +147,14 @@ partner too, so bots are honest.
 | Right bower, guarded left, ace three deep, king four deep (trump) | one on, always (two for both bowers) | 1.5 |
 | Shorter trump king or queen, ace with one | long on, or nothing | 0.5 |
 | Side ace alone | one off, always | 0.5 |
-| Side ace with one more | one off | 0.5 |
-| Side ace three or four deep, guarded side king | long off | 0.25 |
+| Side ace guarded, side king guarded | one off | 0.5 |
+| Side ace three or four deep | long off | 0.25 |
 | Side king three deep | nothing (long off to a stubborn player) | 0.25 |
-| No trump: ace, up to three deep | one off | 1 |
-| No trump: longer ace, guarded king, king three deep | long off | 0.5 |
+| No trump: ace up to three deep, king guarded | one off | 1 |
+| No trump: longer ace, king three deep | long off | 0.5 |
+
+"Guarded" is one card under it; from three cards on, count the suit ("three deep"). Bill counts a guarded king as a plain
+stop, so the bots do too, although it takes a trick less often than an ace does. It costs them about 0.3 points of win rate.
 
 **A sure on-suit stop always means play,** at every bid and for every temperament. Net points when one defender
 holds it and partner has nothing in trump:
@@ -171,11 +174,11 @@ Side stops are worth much less, because the bidder ruffs: about 0.36 tricks for 
 
 | Against | Play with | Otherwise |
 | :-- | --: | :-- |
-| 4 | 1.5 | 1: ask for two, and play if refused. 0.5: ask for one, fold if refused. |
+| 4 | 1.5 | 1: ask for two, then one if refused, then fold. 0.5: ask for one, then fold. |
 | 5 | 1.5 | 0.5 or more: ask for one, fold if refused |
-| 6 | 1 (1.5 against no trump) | fold |
-| Moon | 1.5 (2 against no trump) | fold |
-| Double moon | 1 (1.5 against no trump) | fold |
+| 6 | 1.5 (2.5 against no trump) | fold |
+| Moon | 1.5 (2.5 against no trump) | fold |
+| Double moon | 1.5 (2.5 against no trump) | fold |
 
 Average net points for defenders who **play**, against a trump suit (folding costs exactly the bid):
 

@@ -216,6 +216,11 @@ export function grants(level: number, asked: number, holds: number, score: Stand
   return holds <= (level === 1 ? s.grantOneOnFive : asked === 2 ? s.grantTwo : s.grantOne);
 }
 
+/** Refused two: ask for one? It costs nothing, unless they'd rather play or even that fold loses the game. */
+export function asksAgain(level: number, combinedStops: number, score: Standing, s: Strategy): boolean {
+  return combinedStops >= s.askOne && !(s.useScore && foldLoses(level, 1, score));
+}
+
 /** Refused: play it out, or fold for nothing? */
 export function playsAfterRefusal(level: number, combinedStops: number, score: Standing, s: Strategy): boolean {
   return combinedStops >= s.stayRefused[level] || (s.useScore && foldLoses(level, 0, score));
@@ -244,10 +249,10 @@ export const TUNED: Strategy = {
   bidNoTrump: [4, 4.8, 5.9, 4.7, 5.45],
   overPartner: [-0.1, 0], overOpponent: [-0.2, -0.7], noTrumpEdge: 0.1, noBower: Infinity, sixNeedsRight: true, twoTrumps: 0.4,
   noTrumpSix: 5.5, suicideFive: 3.7, suicideSix: [3.5, 4, 4.4, 4.7, 4.9],
-  stay: [1.5, 1.5, 1, 1.5, 1],
-  stayNoTrump: [1.5, 1.5, 2, 2, 2],
+  stay: [1.5, 1.5, 1.5, 1.5, 1.5],
+  stayNoTrump: [1.5, 1.5, 2.5, 2.5, 2.5],
   askTwo: 1, askOne: 0.5, askOneOnFive: 0.5,
-  stayRefused: [1, 1.5],
+  stayRefused: [1.5, 1.5],
   grantTwo: 4, grantOne: 4.25, grantOneOnFive: 4.25,
   useScore: true, desperation: 0.3,
 };

@@ -172,7 +172,7 @@ export function startPractice(): void {
     else if (kind === 'defend' && what === 'ask') mine({ kind, choice: 'ask', tricks: Number(arg) });
     else if (kind === 'defend' && what === 'defend') mine({ kind, choice: arg === 'fold' ? 'fold' : 'play' });
     else if (kind === 'grant' && what === 'grant') mine({ kind, yes: arg === 'yes' });
-    else if (kind === 'refused' && what === 'refused') mine({ kind, choice: arg === 'fold' ? 'fold' : 'play' });
+    else if (kind === 'refused' && what === 'refused') mine({ kind, choice: arg === 'fold' || arg === 'ask' ? arg : 'play' });
   };
 
   root.addEventListener('click', e => {

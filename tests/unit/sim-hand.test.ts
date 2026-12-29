@@ -28,7 +28,7 @@ function randomAction(d: Decision, rng: Rng): Action {
       return choice === 'ask' ? { kind: 'defend', choice, tricks: 1 + Math.floor(rng() * d.maxAsk) } : { kind: 'defend', choice };
     }
     case 'grant': return { kind: 'grant', yes: rng() < 0.5 };
-    case 'refused': return { kind: 'refused', choice: pick(['play', 'fold'] as const) };
+    case 'refused': return { kind: 'refused', choice: pick(d.maxAsk > 0 ? ['play', 'fold', 'ask'] as const : ['play', 'fold'] as const) };
     default: return { kind: d.kind, card: pick(d.cards) };
   }
 }
@@ -158,6 +158,43 @@ describe('step-by-step hand', () => {
   });
 });
 
+describe('negotiation', () => {
+  const asking = (level: number) => {
+    const s = startHand(4, false, deal(seededRng(2)));
+    act(s, { kind: 'bid', level });
+    for (let i = 0; i < 3; i++) act(s, { kind: 'bid', level: null });
+    act(s, { kind: 'trump', trump: H });
+    act(s, { kind: 'pass', card: s.hands[2]![0]! });
+    act(s, { kind: 'discard', card: s.hands[0]![0]! });
+    for (let i = 0; i < 2; i++) act(s, { kind: 'talk', talk: NOTHING });
+    return s;
+  };
+
+  it('lets the defenders ask for one after two is refused, but only once', () => {
+    const s = asking(0);
+    act(s, { kind: 'defend', choice: 'ask', tricks: 2 });
+    act(s, { kind: 'grant', yes: false });
+    expect(nextDecision(s)).toMatchObject({ kind: 'refused', maxAsk: 1 });
+    act(s, { kind: 'refused', choice: 'ask' });
+    expect(nextDecision(s)).toMatchObject({ kind: 'grant', seat: 1, tricks: 1 });
+    const agreed = JSON.parse(JSON.stringify(s)) as HandState;
+    act(agreed, { kind: 'grant', yes: true });
+    expect(handCode(agreed)).toBe('414HF1');
+    act(s, { kind: 'grant', yes: false });
+    expect(nextDecision(s)).toMatchObject({ kind: 'refused', maxAsk: 0 });
+    expect(() => act(s, { kind: 'refused', choice: 'ask' })).toThrow();
+  });
+
+  it('has nothing further to ask for once one is refused', () => {
+    for (const level of [0, 1]) {
+      const s = asking(level);
+      act(s, { kind: 'defend', choice: 'ask', tricks: 1 });
+      act(s, { kind: 'grant', yes: false });
+      expect(nextDecision(s)).toMatchObject({ kind: 'refused', maxAsk: 0 });
+    }
+  });
+});
+
 describe('table talk', () => {
   const talk = (cards: string, trump = S, reach = 0) => announce(parseHand(cards), trump, reach);
   const REACHES = [-0.6, -0.2, 0, 0.2, 0.6];
@@ -181,6 +218,12 @@ describe('table talk', () => {
     const kingThreeDeep = 'KH 10H 9H 9D 10D QC';
     expect(talk(kingThreeDeep)).toEqual(NOTHING);
     expect(talk(kingThreeDeep, S, 0.2)).toMatchObject({ longOff: 1 });
+  });
+
+  it('calls a guarded side king a plain stop, and one three deep long at most', () => {
+    expect(talk('KH 9H 9D 10D JD QC')).toMatchObject({ off: 1, longOff: 0 });
+    expect(talk('KH 9H 9D 10D JD QC', N)).toMatchObject({ off: 1, longOff: 0 });
+    expect(talk('KH 10H 9H 9D 10D QC', N)).toMatchObject({ off: 0, longOff: 1 });
   });
 
   it('says it the way players do', () => {
