@@ -8,7 +8,7 @@ import { GameManager } from '../../src/lib/gameState'
 import { startGameplay } from '../../src/lib/game'
 
 const load = vi.hoisted(() => ({ attempts: 0 }))
-vi.mock('../../src/lib/awardRng.ts', () => {
+vi.mock('../../src/lib/statistics-util.ts', () => {
   load.attempts++
   throw new Error('Failed to fetch dynamically imported module')
 })

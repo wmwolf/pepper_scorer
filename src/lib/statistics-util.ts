@@ -64,6 +64,8 @@ export interface TeamStats {
 export interface AwardTrackingData {
   playerStats: Record<string, PlayerStats>;
   teamStats: Record<string, TeamStats>;
+  players?: string[]; // Names in seat order (record keys don't preserve it for number-like names)
+  teams?: string[];
   pointsHistory: Array<[number, number]>; // History of scores to track deficits
   handScores: Array<[number, number]>; // Individual hand scores
   hands: string[]; // Raw hand encodings
@@ -125,6 +127,8 @@ export function initializeAwardTracking(
   return {
     playerStats,
     teamStats,
+    players: [...players],
+    teams: [...teams],
     pointsHistory: [[0, 0]],
     handScores: [],
     hands: [],
@@ -594,68 +598,27 @@ export function trackAwardData(
   
   // Mark the player who made the winning bid
   if (winnerIndex !== null) {
-    // Find the last bid that pushed the winning team over 42 points
-    // const winningScore = finalScores[winnerIndex];
     const runningScore: [number, number] = [0, 0];
-    
-    for (let i = 0; i < hands.length; i++) {
-      const hand = hands[i];
-      
-      if (!hand || !isHandComplete(hand) || 
-          (hand.length >= 2 && hand[1] === '0')) {
-        continue; // Skip incomplete or throw-in hands
+
+    for (const hand of hands) {
+      if (!isHandComplete(hand)) continue;
+      const handScore = calculateScore(hand);
+      runningScore[0] += handScore[0];
+      runningScore[1] += handScore[1];
+
+      // The same test as GameManager.hasWinner. A game tied at 42+ plays on, so the first team past
+      // 42 isn't necessarily decided on that hand.
+      const gameOver = Math.max(...runningScore) >= 42 && runningScore[0] !== runningScore[1];
+      if (!gameOver) continue;
+
+      const { bidWinner } = decodeHand(hand);
+      const bidder = awardData.playerStats[players[bidWinner - 1] ?? ''];
+      const winnerLeads = runningScore[winnerIndex] === Math.max(...runningScore);
+      // Only a successful bid by the WINNING side counts; a game can also be won on defense.
+      if (bidder && winnerLeads && (bidWinner - 1) % 2 === winnerIndex && handScore[winnerIndex]! > 0) {
+        bidder.wonFinalBid = true;
       }
-      
-      const [team1Score, team2Score] = calculateScore(hand);
-      runningScore[0] += team1Score;
-      runningScore[1] += team2Score;
-      
-      // Check if this bid pushed the WINNING team over 42 AND they actually won
-      // Only check hands where the WINNING team reached 42+
-      if (typeof winnerIndex === 'number' && winnerIndex >= 0 && winnerIndex < runningScore.length) {
-        const winnerCurrentScore = runningScore[winnerIndex];
-        const winnerPrevScore = winnerIndex === 0 ? 
-          runningScore[0] - team1Score : 
-          runningScore[1] - team2Score;
-        
-        // This is the winning hand if:
-        // 1. The winning team is now at 42+ AND
-        // 2. They were below 42 before this hand AND  
-        // 3. They actually won the game (score difference check)
-        const isWinningScore = winnerCurrentScore >= 42;
-        const isFirstTimeOver42 = winnerPrevScore < 42;
-        const actuallyWonGame = runningScore[winnerIndex] > runningScore[1 - winnerIndex];
-        
-        if (isWinningScore && isFirstTimeOver42 && actuallyWonGame) {
-          // This was the winning hand - find who made the bid that caused this
-          const { bidWinner } = decodeHand(hand);
-          
-          // Safety checks for array bounds and valid indices
-          if (bidWinner < 1 || bidWinner > players.length) {
-            console.error(`Invalid bidWinner index: ${bidWinner}`);
-            break;
-          }
-          
-          const bidderName = players[bidWinner - 1];
-          const bidderTeam = (bidWinner - 1) % 2;
-          
-          if (bidderName && bidderName in awardData.playerStats) {
-            const playerStat = awardData.playerStats[bidderName];
-            
-            // CRITICAL: Only award clutch player if the bidder is on the WINNING team
-            if (playerStat && bidderTeam === winnerIndex) {
-              const winnerTeamScore = winnerIndex === 0 ? team1Score : team2Score;
-              
-              // The bidder gets clutch player only if their team gained positive points
-              // (meaning they succeeded in their bid or negotiated successfully)
-              if (winnerTeamScore > 0) {
-                playerStat.wonFinalBid = true;
-              }
-            }
-          }
-          break;
-        }
-      }
+      break;
     }
     
     awardData.winningTeam = winnerIndex;

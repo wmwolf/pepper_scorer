@@ -271,7 +271,7 @@ describe('Honeypot Award - Big Four Detection', () => {
     expect(awardData.playerStats.Alice.bigFours).toBe(2);
     expect(awardData.playerStats.Diana.bigFours).toBe(2);
 
-    // evaluateAward's own tie-break (first tied player by name) must return the
+    // evaluateAward's own tie-break (a draw seeded from the hands) must return the
     // same winner on every evaluation of the same completed game, independent of
     // any randomness in the outer award SELECTION.
     const firstWinner = evaluateAward(honeypotDef, awardData)?.winner;
@@ -279,6 +279,6 @@ describe('Honeypot Award - Big Four Detection', () => {
 
     expect(firstWinner).toBeDefined();
     expect(firstWinner).toBe(secondWinner);
-    expect(firstWinner).toBe('Alice'); // first tied player by name
+    expect(['Alice', 'Diana']).toContain(firstWinner);
   });
 });
