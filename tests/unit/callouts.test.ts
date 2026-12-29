@@ -83,6 +83,24 @@ describe('leading without a sure winner', () => {
     expect(leadHint('JD AH 9H KC QS 10S')).toContain('Only the right bower (jack of hearts) can beat it. Try to lure it out now, while you still have two trumps left');
   });
 
+  it('runs trumps once they are drawn, and keeps the losing side card for last', () => {
+    for (const cards of ['JH JD AH QH 10H JC', 'JH JD KH QH 9H 10S']) {
+      const mine = parseHand(cards);
+      const loser = mine[5];
+      const rest = Array.from({ length: 24 }, (_, c) => c).filter(c => !mine.includes(c));
+      const h = called(deal('9C 10C 9D 10D 9S 10S'), 0, HEARTS);
+      Object.assign(h, { hands: [mine, rest.slice(0, 6), rest.slice(6, 12), rest.slice(12)], exchanged: true, play: true, passed: mine[0], discarded: rest[17] });
+      const led: Card[] = [];
+      for (let d = nextDecision(h); d?.kind === 'card'; d = nextDecision(h)) {
+        const best = hint(d, viewFor(h, d.seat), [0, 0], () => 0.5);
+        if (d.seat === 1) led.push((best.action as { card: Card }).card);
+        if (d.seat === 1 && led.length === 4) expect(best.text).toContain('The defenders are out of trump');
+        act(h, best.action);
+      }
+      expect(led.indexOf(loser)).toBe(5);
+    }
+  });
+
   it('saves a short trump holding, and leads the best side card', () => {
     expect(leadHint('JD 9H KC 10C QS 10S')).toMatch(/^Play the king of clubs\. You have no sure winner.*Save your trumps/);
   });

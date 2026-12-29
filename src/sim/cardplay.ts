@@ -180,8 +180,7 @@ function bidderLead(view: PlayView): Card {
       return topTrump;
     }
   }
-  // 3. Trump is drawn (or none exists): run winners, short suits first, then give up a loser
-  //    while trumps remain to get back in.
+  // 3. Trump is drawn (or none exists): run winners, short suits first.
   if (trump === NO_TRUMP && bosses.length > 0) {
     // Knock out the ace over a long king-queen now, while I hold a winner elsewhere to get back in.
     const holds = (suit: number, p: number) => hand.some(c => suitOf[c] === suit && power[c] === p);
@@ -189,6 +188,9 @@ function bidderLead(view: PlayView): Card {
     if (setUp !== undefined) return setUp;
   }
   if (bosses.length > 0) return minBy(bosses, c => suitLength(c) * 10 - power[c]);
+  // Only trumps are sure to win now. Run them before giving up a loser: the defenders have to throw cards
+  // away, and may throw the one that beats it. With several losers, keep one trump to get back in.
+  if (side.length > 0 && trumps.length > (side.length > 1 ? 1 : 0)) return minBy(trumps, c => -power[c]);
   // No sure winner: lead the likeliest, which is often the last card of a suit already led out.
   if (side.length > 0) return minBy(side, c => -chance(c, view) * 100 - suitLength(c) * 5);
   return minBy(trumps, c => -power[c]);

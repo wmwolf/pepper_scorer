@@ -15,7 +15,7 @@ import { SUIT_WORDS } from './words';
 const HINTS_KEY = 'practiceHints';
 const BOTS_KEY = 'practiceBots';
 /** Milliseconds: long enough to follow, short enough not to drag. Tapping the table skips a wait. */
-const PACE = { card: 750, talk: 2000, bid: 2000, other: 1500, called: 2600, trick: 1600, settle: 1600 };
+const PACE = { card: 750, talk: 2000, bid: 2000, other: 1500, trick: 1600, settle: 1600 };
 
 /** Storage can be full or blocked (private browsing); the game should carry on without it. */
 const store = {
@@ -61,18 +61,25 @@ export function startPractice(): void {
   const carryOn = () => {
     clearTimeout(timer);
     pending = null;
-    store.set(SAVE_KEY, save(s));
     if (screen.holding) {
+      store.set(SAVE_KEY, save(s));
       draw();
       wait(PACE.trick, () => { screen.holding = false; carryOn(); });
       return;
     }
     if (screen.settling) {
+      store.set(SAVE_KEY, save(s));
       draw();
       wait(PACE.settle, () => { screen.settling = false; carryOn(); });
       return;
     }
-    const d = nextDecision(s.hand);
+    // The bots swap cards at once: nobody learns anything from watching, and my own pick and table talk needn't wait.
+    let d = nextDecision(s.hand);
+    while (d && d.seat !== s.me && (d.kind === 'pass' || d.kind === 'discard')) {
+      botMove(s);
+      d = nextDecision(s.hand);
+    }
+    store.set(SAVE_KEY, save(s));
     if (!d) {
       if (s.game.isGameComplete()) void showAwards();
       draw();
@@ -86,8 +93,7 @@ export function startPractice(): void {
     }
     draw();
     const talked = s.hand.talk.length > 0 && s.hand.trick.length === 0 && s.hand.tricks.length === 0;
-    const justCalled = s.hand.trump !== null && !s.hand.exchanged && d.kind === 'pass';
-    wait(talked ? PACE.talk : justCalled ? PACE.called : d.kind === 'card' ? PACE.card : d.kind === 'bid' || d.kind === 'trump' ? PACE.bid : PACE.other, () => {
+    wait(talked ? PACE.talk : d.kind === 'card' ? PACE.card : d.kind === 'bid' || d.kind === 'trump' ? PACE.bid : PACE.other, () => {
       moved(() => (forced ? submit(s, forced) : botMove(s)));
     });
   };
@@ -96,11 +102,12 @@ export function startPractice(): void {
     const before = s.hand.tricks.length;
     const was = nextDecision(s.hand);
     move();
-    // Let the last bot's bid or trump call sink in before asking me anything.
-    const announced = (was?.kind === 'bid' || was?.kind === 'trump') && was.seat !== s.me;
+    // Let a bot's trump call sink in, and the last bot's bid before asking me anything.
+    const others = was !== null && was.seat !== s.me;
+    const asksMe = myDecision(s) !== null && !onlyMove(s);
     Object.assign(screen, {
       picked: null, talk: { ...NOTHING }, hint: null, notice: null, holding: s.hand.tricks.length > before,
-      settling: announced && myDecision(s) !== null && !onlyMove(s), moved: was?.seat ?? null,
+      settling: others && (was.kind === 'trump' || (was.kind === 'bid' && asksMe)), moved: was?.seat ?? null,
     });
     carryOn();
   };
