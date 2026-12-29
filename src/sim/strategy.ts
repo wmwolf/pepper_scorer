@@ -35,6 +35,8 @@ export interface Strategy {
    * 41), because the tricks they take while setting us count too. Infinity = never.
    */
   suicideFive: number;
+  /** The same 5 once partner has bid or passed, by their score; the last entry is them at 41 with us at 37 or more. */
+  lastFive: number[];
   suicideSix: number[];
   /** Added to a no-trump call's rating when choosing between it and a suit. */
   noTrumpEdge: number;
@@ -67,6 +69,10 @@ export interface Strategy {
   grantOne: number;
   grantOneOnFive: number;
   /** Score awareness (see the functions below). */
+  /** A moon or double needs this much more with two or more side cards in suits I don't have the ace of. */
+  moonLosers: number;
+  /** Stops defenders can do without when a single trick wins them the game. */
+  oneToWin: number;
   useScore: boolean;
   /** How far to lower bidding thresholds when the opponents are one bid from winning. */
   desperation: number;
@@ -120,6 +126,10 @@ const worthAGamble = (hand: Card[], trump: number): boolean => {
   return suits[trump].length >= 4 && suits.some((s, i) => i !== trump && s[0] === ACE);
 };
 
+/** Side cards in suits without the ace: each is a trick a moon can lose. */
+export const sideLosers = (hand: Card[], trump: number): number =>
+  bySuit(hand, trump).reduce((n, cards, suit) => n + (suit !== trump && cards[0] !== ACE ? cards.length : 0), 0);
+
 /** Rate every trump call; returns the best with its adjusted value. `desperate` allows any suit on its merits. */
 export function bestTrump(
   hand: Card[], s: Strategy, p: Personality, rng: Rng, desperate = false,
@@ -142,7 +152,7 @@ export function bestTrump(
  */
 export function chooseBid(
   hand: Card[], high: number, highIsPartner: boolean, score: Standing,
-  s: Strategy, p: Personality, rng: Rng,
+  s: Strategy, p: Personality, rng: Rng, partnerDone = false,
 ): Call | null {
   const { trump, value } = bestTrump(hand, s, p, rng, s.useScore && facingDefeat(score));
   const overcall = high >= 0 ? (highIsPartner ? s.overPartner : s.overOpponent)[high] ?? 0 : 0;
@@ -156,20 +166,27 @@ export function chooseBid(
     const bidWinsForThem = wins(score.them + 4, score.us);
     if (bidWinsForThem && !(high >= 0 && highIsPartner)) shift += s.desperation;
     if (high >= 0 && !highIsPartner && wins(score.them + BID_POINTS[high], score.us)) {
-      if (high === 0) suicide = s.suicideFive;
+      if (high === 0) suicide = !partnerDone ? s.suicideFive : s.lastFive[score.them === 41 && score.us >= 37 ? 5 : Math.min(Math.max(score.them, 37), 41) - 37];
       if (high === 1) suicide = s.suicideSix[Math.min(Math.max(score.them, 37), 41) - 37];
     }
     // Partner already holds a bid that wins if made: leave it alone.
     if (high >= 0 && highIsPartner && wins(score.us + BID_POINTS[high], score.them)) return null;
   }
 
+  // The game being nearly lost lifts the ban on suits without a bower, but such a hand gets no other favors.
+  if (trump !== NO_TRUMP && shift > p.bidding && !hasBower(hand, trump)) shift = p.bidding;
+  let moonShift = shift + p.moons;
+  // Then a 5 lets one trick win it for them, and a moon (or their fold) puts us one bid from winning.
+  const farBehind = s.useScore && score.them >= 40 && score.us < 35 && score.us + BID_POINTS[3] >= 37;
+  if (trump !== NO_TRUMP && !farBehind && sideLosers(hand, trump) >= 2) moonShift -= s.moonLosers;
+
   const thresholds = trump === NO_TRUMP ? s.bidNoTrump : s.bid;
   const standing = handTricks(hand, trump, true) + (value - handTricks(hand, trump, false)); // same misjudgement
   let level = -1;
   for (let l = 0; l < LEVELS.length; l++) {
-    if ((l >= 3 ? standing + p.moons : value - overcall) + shift >= thresholds[l]) level = l;
+    if ((l >= 3 ? standing + moonShift : value - overcall + shift) >= thresholds[l]) level = l;
   }
-  if (trump === NO_TRUMP && level === 3 && high < 2 && standing + p.moons + shift < s.noTrumpSix) level = 2;
+  if (trump === NO_TRUMP && level === 3 && high < 2 && standing + moonShift < s.noTrumpSix) level = 2;
   if (trump !== NO_TRUMP && !(s.useScore && facingDefeat(score))) {
     // Only a gambler gets here without a bower, and the gamble pays at 4 but not at 5.
     if (s.noBower > 0 && !hasBower(hand, trump)) level = Math.min(level, 0);
@@ -178,9 +195,9 @@ export function chooseBid(
   if (level <= high && value + p.bidding >= suicide) level = high + 1;
   if (level <= high) return null;
   if (s.useScore) {
-    // Never bid more than it takes to win the game.
+    // Never bid more than it takes to win the game, whatever tricks they pick up along the way.
     for (let l = high + 1; l < level; l++) {
-      if (wins(score.us + BID_POINTS[l], score.them)) { level = l; break; }
+      if (wins(score.us + BID_POINTS[l], score.them + [2, 1, 0, 0, 0][l])) { level = l; break; }
     }
   }
   return { level, trump };
@@ -198,13 +215,14 @@ export function defend(
 ): { choice: 'play' | 'fold' } | { choice: 'ask'; tricks: number } {
   const most = level === 0 ? 2 : level === 1 ? 1 : 0;
   // Folding would hand over the game: play, whatever we hold.
-  if (s.useScore && foldLoses(level, 0, score) && foldLoses(level, most, score)) return { choice: 'play' };
-  if (combinedStops + lean >= (trump === NO_TRUMP ? s.stayNoTrump : s.stay)[level]) return { choice: 'play' };
+  if (foldLoses(level, 0, score) && foldLoses(level, most, score)) return { choice: 'play' };
+  const oneWins = s.useScore && level <= 2 && wins(score.us + 1, score.them + BID_POINTS[level]);
+  if (combinedStops + lean + (oneWins ? s.oneToWin : 0) >= (trump === NO_TRUMP ? s.stayNoTrump : s.stay)[level]) return { choice: 'play' };
   let tricks = 0;
   if (level === 0) tricks = combinedStops >= s.askTwo ? 2 : combinedStops >= s.askOne ? 1 : 0;
   if (level === 1) tricks = combinedStops >= s.askOneOnFive ? 1 : 0;
   if (tricks > 0) return { choice: 'ask', tricks };
-  return { choice: s.useScore && foldLoses(level, 0, score) ? 'play' : 'fold' };
+  return { choice: foldLoses(level, 0, score) ? 'play' : 'fold' };
 }
 
 /** Does the bidder give the free tricks? `holds` is their valuation of their final hand. */
@@ -223,7 +241,7 @@ export function asksAgain(level: number, combinedStops: number, score: Standing,
 
 /** Refused: play it out, or fold for nothing? */
 export function playsAfterRefusal(level: number, combinedStops: number, score: Standing, s: Strategy): boolean {
-  return combinedStops >= s.stayRefused[level] || (s.useScore && foldLoses(level, 0, score));
+  return combinedStops >= s.stayRefused[level] || foldLoses(level, 0, score);
 }
 
 /** Round 0: thresholds as an experienced player might guess them. Kept as the yardstick for TUNED. */
@@ -231,12 +249,13 @@ export const FIRST_GUESS: Strategy = {
   bid: [4, 5, 5.75, 5.25, 6],
   bidNoTrump: [4, 5, 5.75, 5.25, 6],
   overPartner: [0, 0], overOpponent: [0, 0], noTrumpEdge: 0, noBower: 0, sixNeedsRight: false, twoTrumps: 0,
-  noTrumpSix: 0, suicideFive: Infinity, suicideSix: [Infinity, Infinity, Infinity, Infinity, Infinity],
+  noTrumpSix: 0, suicideFive: Infinity, lastFive: [Infinity, Infinity, Infinity, Infinity, Infinity, Infinity], suicideSix: [Infinity, Infinity, Infinity, Infinity, Infinity],
   stay: [2.5, 2, 1.5, 1.5, 1.5],
   stayNoTrump: [2.5, 2, 1.5, 1.5, 1.5],
   askTwo: 2, askOne: 1, askOneOnFive: 1,
   stayRefused: [1.5, 1.5],
   grantTwo: 4, grantOne: 5, grantOneOnFive: 5,
+  moonLosers: 0, oneToWin: 0,
   useScore: false, desperation: 0,
 };
 
@@ -248,11 +267,12 @@ export const TUNED: Strategy = {
   bid: [4, 4.85, 6, 5, 5.75],
   bidNoTrump: [4, 4.8, 5.9, 4.7, 5.45],
   overPartner: [-0.1, 0], overOpponent: [-0.2, -0.7], noTrumpEdge: 0.1, noBower: Infinity, sixNeedsRight: true, twoTrumps: 0.4,
-  noTrumpSix: 5.5, suicideFive: 3.7, suicideSix: [3.5, 4, 4.4, 4.7, 4.9],
+  noTrumpSix: 5.5, suicideFive: 4, lastFive: [3.1, 2, 3, 3, 3.9, 3], suicideSix: [3.5, 4, 4.4, 4.7, 4.9],
   stay: [1.5, 1.5, 1.5, 1.5, 1.5],
   stayNoTrump: [1.5, 1.5, 2.5, 2.5, 2.5],
   askTwo: 1, askOne: 0.5, askOneOnFive: 0.5,
   stayRefused: [1.5, 1.5],
   grantTwo: 4, grantOne: 4.25, grantOneOnFive: 4.25,
+  moonLosers: 0.5, oneToWin: 1,
   useScore: true, desperation: 0.3,
 };

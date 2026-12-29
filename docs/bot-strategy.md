@@ -77,6 +77,11 @@ No trump differs for the moons: 4.7 for a moon and 5.45 for a double.
 **Never bid 6 or more in a suit without the right bower** (`sixNeedsRight`), short of desperation. Those bids went set 70%
 of the time and lost 3 points each. The rule costs nothing.
 
+**Bids right at the bar are close calls.** 4s and 5s within 0.2 of it go set about one time in four, against 6-10% from
+0.3 up (more in no trump). Right-king-nine of clubs with two bare side kings is worth exactly 4.0: a 4 gains 0.0 to 0.6 points
+over passing, depending on the seat, and goes set 25-29% of the time. Raising the bar for suited 4s to 4.1 costs 0.2 points of win rate and
+to 4.3 costs 0.9, and overall set rates don't fall, so the bar stays and the hint says it's close.
+
 **Two trumps need 0.4 more** (`twoTrumps`). Such a hand is worth what it looks like, but passing it costs nothing, where passing
 three or more trumps costs about a point. Right bower and 9 with an ace-10 on the side, and nothing else, loses 2 points on a 4.
 
@@ -105,6 +110,38 @@ approximate. Average gain over passing, in net points (us minus them), as openin
 - **Play to the score.** Bid about a third of a trick lighter when the opponents are one bid from winning, and
   never bid more than you need to win. Together with "never fold away the game", worth 1.5 points of win rate.
 
+### Near the end of the game
+
+**A made bid can still lose.** With them at 41 one trick wins it, at 40 two, whatever you bid. So:
+
+- **At 41 and well behind, a moon can beat a safe 5.** Right, left, king, queen of spades and king-jack of diamonds, chance of
+  winning the game (rest of the game played out by bots):
+
+  | Score (us-them) | 20-20 | 20-41 | 30-41 | 33-41 | 35-41 | 37-41 | 38-41 | 40-41 |
+  | :-- | --: | --: | --: | --: | --: | --: | --: | --: |
+  | 5 | 56% | 7% | 16% | 31% | 33% | 50% | 58% | 74% |
+  | Moon | 52% | 8% | 29% | 37% | 31% | 31% | 32% | 32% |
+
+  From 35 up a moon would win us the game, so they can't fold to it. At even scores, two or more side cards without the
+  ace make a moon worse than a 5 (`moonLosers`).
+- **No bower needs the full bar even when desperate.** King-10-9, a side ace and a side king at 36-41 wins 17% with a 4 and 21% with a pass.
+- **Overbid to stop a winning 4, once partner is done.** Win chance passing / bidding 5, at 25 points, by hand value:
+
+  | Their score | 2 | 3 | 3.5 | 4 | Bar (`lastFive`) |
+  | :-- | :-: | :-: | :-: | :-: | --: |
+  | 37 | 10 / 6 | 12 / 12 | 12 / 16 | 14 / 20 | 3.1 |
+  | 38 | 0.5 / 1.7 | 1 / 6 | 2 / 11 | 3 / 15 | 2 |
+  | 39 | 0.3 / 0.3 | 1 / 3 | 2 / 7 | 3 / 12 | 3 |
+  | 40 | 0.3 / 0.1 | 1 / 2 | 2 / 4 | 2 / 7 | 3 |
+  | 41 | 0.4 / 0.1 | 1 / 0.4 | 2 / 1 | 2 / 3 | 3.9, or 3 when we have 37+ |
+
+  With partner still to bid, junk takes away their chance, so the bar is 4 (`suicideFive`).
+- **Don't stop at a bid that only ties.** At 38-41 a made 4 is 42 to their 42 after one trick; a 5 wins (58% against 37%).
+- **Defenders who need one trick stay on one stop less** (`oneToWin`), and nobody, beginners included, folds away the game.
+- **The "big four"** (bid 4 on a huge hand with them at 40, so they stay for two tricks and get swept) works only if they
+  bite. With right-left-ace-king and a side ace at 20-40, bidding last, a 4 wins 15% against these bots (a moon 20%), and 22%
+  if they always stay. The same trap with a 5 does better, 26%. These bots mostly fold, so hints never suggest it.
+
 ### When to bid 6
 
 1. **No trump.** Partner's card is less likely to help, so a moon is riskier. Standing at 4.75 to 5.5, a
@@ -128,7 +165,7 @@ approximate. Average gain over passing, in net points (us minus them), as openin
    | Bid 6 with a value of | 3.5 | 4.0 | 4.4 | 4.7 | 4.9 |
 
    These sit about half a trick above break-even, which costs nothing measurable. The same trick works with a
-   5 over a game-winning 4, from about 3.7 at any score. A suicide *moon* over a game-winning 6 is nearly
+   5 over a game-winning 4 (see "Near the end of the game"). A suicide *moon* over a game-winning 6 is nearly
    always wrong: defending the 6 gives better odds.
 
 ### The exchange
@@ -153,8 +190,8 @@ partner too, so bots are honest.
 | Side ace guarded, side king guarded | one off | 0.5 |
 | Side ace three or four deep, side queen three deep | long off | 0.25 |
 | Side king three deep | nothing (long off to a stubborn player) | 0.25 |
-| No trump: ace up to three deep, king guarded | one off | 1 |
-| No trump: longer ace, king or queen three deep | long off | 0.5 |
+| No trump: ace up to three deep, king guarded | one stop | 1 |
+| No trump: longer ace, king or queen three deep | one long stop | 0.5 |
 
 "Guarded" is one card under it; from three cards on, count the suit ("three deep"). Bill counts a guarded king as a plain
 stop, so the bots do too, although it takes a trick less often than an ace does. It costs them about 0.3 points of win rate.
@@ -228,6 +265,7 @@ swapped. Each round's win rate is against the round before, so they don't add up
 | 12 | Card play ignored who was out of a suit; light bids on two trumps; 6s without the right bower (all Bill's catches) | Counting voids, `twoTrumps`, `sixNeedsRight`, higher bars | 55.2% |
 | 13 | Refused two meant play or fold; guarded kings called long (Bill) | Ask for one next, new talk and stay thresholds | 49.6% (kept: it's how people play) |
 | 14 | Card play, from Bill's description of his own (below) | New leads, trumping in low, guarding only live stops | 51.5% |
+| 15 | Moons with losers; late scores treated all alike (Bill's catches) | "Near the end of the game", above | 50.5% (51.1% from late scores) |
 
 The result beats the round 0 guess in **about two games out of three**. Further single changes to the
 thresholds all came out neutral (within 0.3 points) or worse.

@@ -67,12 +67,16 @@ export function hear(talk: Talk, trump: number): number {
 }
 
 /** "One on and one long off." */
-export function say(talk: Talk): string {
+export function say(talk: Talk, trump: number | null = null): string {
   const count = ['no', 'one', 'two', 'three', 'four'];
-  const parts = [
+  const stops = (n: number, kind: string) => `${count[n]} ${kind}stop${n === 1 ? '' : 's'}`;
+  // With no trump there is no "on" or "off": a stop is just a stop.
+  const parts = (trump === NO_TRUMP ? [
+    talk.off && stops(talk.off, ''), talk.longOff && (talk.off ? `${count[talk.longOff]} long` : stops(talk.longOff, 'long ')),
+  ] : [
     talk.on && `${count[talk.on]} on`, talk.longOn && `${count[talk.longOn]} long on`,
     talk.off && `${count[talk.off]} off`, talk.longOff && `${count[talk.longOff]} long off`,
-  ].filter((p): p is string => Boolean(p));
+  ]).filter((p): p is string => Boolean(p));
   if (parts.length === 0) return 'Nothing.';
   const text = parts.length === 1 ? parts[0] : `${parts.slice(0, -1).join(', ')} and ${parts[parts.length - 1]}`;
   return `${text[0].toUpperCase()}${text.slice(1)}.`;
