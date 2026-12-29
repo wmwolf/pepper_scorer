@@ -11,7 +11,7 @@ Pepper Scorer is an Astro-based web application for scoring the card game Pepper
 ### Core Game Logic (`src/lib/`)
 - **gameState.ts**: Central game state management with `GameManager` class. Handles hand encoding, score calculation, series management, and undo functionality. This is the heart of the application's game logic.
 - **game.ts**: UI controller and main gameplay orchestration. Contains complex UI update logic, confetti effects, and victory celebration handling. Imports and manages all other game components.
-- **pepper-awards.ts**: Comprehensive award system with 23+ different awards for individual games and series. Contains award definitions, evaluation logic, and selection algorithms.
+- **pepper-awards.ts**: Comprehensive award system with 35+ different awards for individual games and series. Contains award definitions, evaluation logic, and selection algorithms.
 - **statistics-util.ts**: Advanced statistical analysis and HTML generation for game summaries.
 
 ### Firebase Layer (merged into `main` since the Phase 8 multiplayer work)
@@ -54,7 +54,8 @@ Analyzes completed games/series to assign three buckets — **team**, **player**
 `pepper-awards.ts`. **Selection** (`selectGameAwards`/`selectSeriesAwards`) picks ONE award per bucket
 by **weighted-random among the ELIGIBLE** ones (`AWARD_WEIGHTS` favors rarer/notable awards),
 **seeded from the completed game's hands** (`rngFromHands`, `awardRng.ts`) so every synced device —
-and every refresh — shows the SAME awards while different games vary. Do NOT reintroduce the old
+and every refresh — shows the SAME awards while different games vary. A bucket nobody earned gives its slot
+to another earned award, so two awards of one kind is normal. Do NOT reintroduce the old
 "first-eligible-per-bucket, then break" walk — it structurally starved most awards.
 
 ### Bot Simulator (`src/sim/`, QA only — nothing in the app imports it)
@@ -116,7 +117,7 @@ award fires. Strategy, tuning history and award findings are in `docs/bot-strate
 - **Gotchas:** (1) an award's `case` in `evaluateAward` MUST live in the switch matching its `type`
   (`team` vs `player`) or it's unreachable (this was the `gambling_problem`/`punching_bag` bug).
   (2) "Dubious" awards are identified by id sets (`GAME_DUBIOUS_IDS`/`SERIES_DUBIOUS_IDS`); `game.ts`
-  keeps a parallel list for amber card styling — keep them in sync. (3) A fold that negotiated
+  styles the amber cards through `isDubiousAward`. (3) A fold that negotiated
   tricks counts as a SUCCESSFUL defense (matches the award definition). (4) Icons are emoji mapped by
   name in `game.ts`'s `iconMap`.
 - **Award rules (audit 2026-12-29):** settle ties with `pickBest` (seeded from the hands), never by
@@ -124,6 +125,7 @@ award fires. Strategy, tuning history and award findings are in `docs/bot-strate
   don't count toward awards about judgment (`failedChosenBids`). Anything used both to pick a winner
   and to describe the win belongs in the "Shared Award Logic" helpers. `technicalDefinition` is shown
   to players as "Criteria", so it must state every minimum the code enforces.
+- After adding an award or changing a cutoff, run `npm run sim:awards` and check "all three awards shown".
 - Statistics HTML is generated server-side style but executed in the browser.
 - Debug/preview a completed game's award cards: on `/game`, `importGame({players,teams,hands})`
   (console) or set `localStorage.debugGame` — a completed hand-set shows the victory cards; awards

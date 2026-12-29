@@ -1,6 +1,7 @@
 // Regression tests from the December 2026 award audit: each covers an award that went to the wrong
 // person, went to someone who hadn't earned it, or described something other than what it rewarded.
 
+import { readFileSync } from 'node:fs'
 import { describe, it, expect } from 'vitest'
 import { gameAwards, seriesAwards, evaluateAward } from '../../src/lib/pepper-awards'
 import { trackAwardData, aggregateSeriesAwardData } from '../../src/lib/statistics-util'
@@ -86,10 +87,14 @@ describe('Pepper Perfect', () => {
 
 describe('Trump Master', () => {
   it('must actually succeed most of the time', () => {
-    expect(award('trump_master', ['114HP1', ...times(2, '114HP5')])).toBeNull()
+    expect(award('trump_master', [...times(4, '114HP1'), ...times(2, '114HP5')])).toBeNull()
+  })
+  it('needs five suited bids', () => {
+    expect(award('trump_master', [...times(4, '114HP1'), '114NP1'])).toBeNull()
+    expect(award('trump_master', times(5, '114HP1'))?.winner).toBe('Ann')
   })
   it('prefers the same rate over more bids', () => {
-    expect(award('trump_master', [...times(3, '114HP1'), ...times(5, '224HP1')])?.winner).toBe('Bob')
+    expect(award('trump_master', [...times(5, '114HP1'), ...times(6, '224HP1')])?.winner).toBe('Bob')
   })
 })
 
@@ -137,5 +142,58 @@ describe('players with number-like names', () => {
     const game = { hands: times(2, '22MHF0'), winner: 1, finalScores: [0, 14] as [number, number] }
     const series = aggregateSeriesAwardData([game, game], players, ['We', '1'], 1, [0, 2])
     expect(evaluateAward(defs.find(d => d.id === 'moonshot')!, series)?.winner).toBe('7')
+  })
+})
+
+describe('Bid Royalty', () => {
+  it('needs six bids', () => {
+    expect(award('bid_royalty', times(5, '114HP1'))).toBeNull()
+    expect(award('bid_royalty', times(6, '114HP1'))?.winner).toBe('Ann')
+  })
+})
+
+describe('awards for quiet and lopsided games', () => {
+  it('Wallflower goes to whoever won the fewest bids after the pepper round', () => {
+    const others = [...times(4, '114HP1'), ...times(3, '224HP1'), ...times(2, '334HP1')]
+    const pepper = times(3, '44PHP1') // forced bids don't make Dan any less of a wallflower
+    expect(award('wallflower', [...pepper, ...others, '444HP1'])?.statDetails).toBe('Dan won just 1 bid after the pepper round')
+    expect(award('wallflower', [...pepper, ...others])?.statDetails).toBe('Dan won no bids after the pepper round')
+    expect(award('wallflower', [...others, ...times(2, '444HP1')])).toBeNull()
+    expect(award('wallflower', times(7, '114HP1'))).toBeNull() // too short a game to call anyone quiet
+  })
+
+  it('Cold Feet and Folding Chairs count only folds that got nothing', () => {
+    expect(award('cold_feet', [...times(4, '114HF0'), ...times(3, '114HF1')])).toBeNull()
+    const result = award('cold_feet', times(5, '114HF0'))
+    expect(result?.winner).toBe('They')
+    expect(result?.statDetails).toBe('They folded 5 times for nothing')
+    expect(award('folding_chairs', times(9, '224HF0'))).toBeNull()
+    expect(award('folding_chairs', times(10, '224HF0'))?.winner).toBe('We')
+  })
+
+  it('Snatched Defeat goes to a loser that once led by 15', () => {
+    const comeback = [...times(3, '11DHF0'), ...times(4, '225HF0')] // We lead 42-0, then lose per `winner`
+    expect(award('snatched_defeat', comeback, PLAYERS, 1)?.statDetails).toBe('We led by 42 and still lost')
+    expect(award('snatched_defeat', comeback, PLAYERS, 0)).toBeNull()
+    expect(award('snatched_defeat', times(2, '11MHF0'), PLAYERS, 1)).toBeNull() // only 14
+    expect(award('snatched_defeat', comeback, PLAYERS, null)).toBeNull()
+  })
+
+  it('Steamroller needs a 30-point win', () => {
+    expect(award('steamroller', times(3, '11DHF0'))?.statDetails).toBe('We won by 42 points')
+    expect(award('steamroller', [...times(3, '11DHF0'), '22DHF0'])).toBeNull() // 42-14
+  })
+
+  it('Flawless needs five bids and no sets', () => {
+    expect(award('flawless', times(4, '114HP1'))).toBeNull()
+    expect(award('flawless', times(5, '114HP1'))?.statDetails).toBe('Ann made all 5 bids')
+    expect(award('flawless', [...times(5, '114HP1'), '11PHP5'])).toBeNull() // pepper bids count
+  })
+})
+
+describe('award icons', () => {
+  it('every award has an emoji in game.ts, not the fallback trophy', () => {
+    const source = readFileSync('src/lib/game.ts', 'utf8')
+    expect(defs.filter(d => !source.includes(`'${d.icon}': '`)).map(d => d.icon)).toEqual([])
   })
 })

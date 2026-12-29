@@ -107,6 +107,35 @@ function avoidableShutouts(teamIndex: number, data: AwardTrackingData): number {
   }).length;
 }
 
+// Bids each seat won after the pepper round, or null if there were too few to call anyone quiet.
+function unforcedBidsWon(data: AwardTrackingData): number[] | null {
+  const won = playerNamesOf(data).map(() => 0);
+  for (const hand of data.hands) {
+    if (!isHandComplete(hand)) continue;
+    const { bidWinner, bid } = decodeHand(hand);
+    if (bidWinner > 0 && bid !== 'P') won[bidWinner - 1]!++;
+  }
+  return won.reduce((sum, n) => sum + n, 0) >= 8 ? won : null;
+}
+
+// Times a team folded and got no free tricks for it.
+function emptyHandedFolds(teamIndex: number, data: AwardTrackingData): number {
+  return data.hands.filter(hand => {
+    if (!isHandComplete(hand)) return false;
+    const { bidWinner, decision, tricks } = decodeHand(hand);
+    return bidWinner > 0 && 1 - (bidWinner - 1) % 2 === teamIndex && decision === 'F' && tricks === 0;
+  }).length;
+}
+
+// Single game only: the final margin, and the biggest lead the losing team ever held.
+function gameMargins(data: AwardTrackingData): { winner: number; margin: number; blownLead: number } | null {
+  const winner = data.winningTeam;
+  const final = data.pointsHistory[data.pointsHistory.length - 1];
+  if ((winner !== 0 && winner !== 1) || !final) return null;
+  const loserLead = (score: [number, number]) => score[1 - winner]! - score[winner]!;
+  return { winner, margin: -loserLead(final), blownLead: Math.max(...data.pointsHistory.map(loserLead)) };
+}
+
 const average = (values: number[]) => values.reduce((sum, v) => sum + v, 0) / values.length;
 
 // The two partners on a team, or null if the data doesn't have exactly two.
@@ -489,6 +518,24 @@ function calculateAwardStats(awardId: string, winnerName: string, data: AwardTra
       return `${winnerName} finished ${net} net points on offense`;
     }
 
+    case 'wallflower': {
+      const won = unforcedBidsWon(data)?.[playerNamesOf(data).indexOf(winnerName)] ?? 0;
+      return `${winnerName} won ${won === 0 ? 'no bids' : 'just 1 bid'} after the pepper round`;
+    }
+
+    case 'cold_feet':
+    case 'folding_chairs':
+      return `${winnerName} folded ${emptyHandedFolds(teamsOf(data).indexOf(teamStats!), data)} times for nothing`;
+
+    case 'snatched_defeat':
+      return `${winnerName} led by ${gameMargins(data)?.blownLead ?? 0} and still lost`;
+
+    case 'steamroller':
+      return `${winnerName} won by ${gameMargins(data)?.margin ?? 0} points`;
+
+    case 'flawless':
+      return `${winnerName} made all ${playerStats?.bidsWon ?? 0} bids`;
+
     default:
       return `${winnerName} earned this award`;
   }
@@ -570,13 +617,33 @@ export const gameAwards: AwardDefinition[] = [
     important: true,
     icon: 'shield-check'
   },
+  {
+    id: 'steamroller',
+    name: 'Steamroller',
+    description: 'Flattened the competition',
+    technicalDefinition: 'Team that won the game by at least 30 points.',
+    type: 'team',
+    scope: 'game',
+    important: false,
+    icon: 'steamroller'
+  },
 
   // Player Awards
+  {
+    id: 'flawless',
+    name: 'Flawless',
+    description: 'Never bid what they could not deliver',
+    technicalDefinition: 'Player who made every bid they won, including pepper bids. Minimum 5 bids.',
+    type: 'player',
+    scope: 'game',
+    important: false,
+    icon: 'gem'
+  },
   {
     id: 'trump_master',
     name: 'Trump Master',
     description: 'Unmatched skill with trump suits',
-    technicalDefinition: 'Player with highest percentage of successful bids where a trump suit was called (explicitly excluding no-trump bids). Minimum 3 suited bids and a 70% success rate required.',
+    technicalDefinition: 'Player with highest percentage of successful bids where a trump suit was called (explicitly excluding no-trump bids). Minimum 5 suited bids and a 70% success rate required.',
     type: 'player',
     scope: 'game',
     important: false,
@@ -586,7 +653,7 @@ export const gameAwards: AwardDefinition[] = [
     id: 'bid_royalty',
     name: 'Bid Royalty',
     description: 'Dominated the bidding all game long',
-    technicalDefinition: 'Player who won the most bids in a game, regardless of outcome. Minimum 3 bids; no award for a tie.',
+    technicalDefinition: 'Player who won the most bids in a game, regardless of outcome. Minimum 6 bids; no award for a tie.',
     type: 'player',
     scope: 'game',
     important: false,
@@ -693,6 +760,36 @@ export const gameAwards: AwardDefinition[] = [
     scope: 'game',
     important: false,
     icon: 'skunk'
+  },
+  {
+    id: 'wallflower',
+    name: 'Wallflower',
+    description: 'Perfectly happy to let everyone else do the bidding',
+    technicalDefinition: 'Player who won the fewest bids after the pepper round, with no more than 1. The game must have at least 8 such bids.',
+    type: 'player',
+    scope: 'game',
+    important: false,
+    icon: 'flower'
+  },
+  {
+    id: 'cold_feet',
+    name: 'Cold Feet',
+    description: 'Folded early, folded often, got nothing for it',
+    technicalDefinition: 'Team that folded the most hands without being given a free trick. Minimum 5.',
+    type: 'team',
+    scope: 'game',
+    important: false,
+    icon: 'ice'
+  },
+  {
+    id: 'snatched_defeat',
+    name: 'Snatched Defeat',
+    description: '...from the jaws of victory',
+    technicalDefinition: 'Team that lost the game after leading by at least 15 points.',
+    type: 'team',
+    scope: 'game',
+    important: false,
+    icon: 'broken-heart'
   }
 ];
 
@@ -835,6 +932,16 @@ export const seriesAwards: AwardDefinition[] = [
     scope: 'series',
     important: false,
     icon: 'poop'
+  },
+  {
+    id: 'folding_chairs',
+    name: 'Folding Chairs',
+    description: 'Spent the whole series folding',
+    technicalDefinition: 'Team that folded the most hands across the series without being given a free trick. Minimum 10.',
+    type: 'team',
+    scope: 'series',
+    important: false,
+    icon: 'chair'
   }
 ];
 
@@ -1094,6 +1201,40 @@ export function evaluateAward(award: AwardDefinition, data: AwardTrackingData): 
         };
       }
 
+      case 'steamroller': {
+        // Won by 30+ points.
+        const best = pickBest(teamStats.filter((_, i) => { const g = gameMargins(data); return g?.winner === i && g.margin >= 30; }), () => [], id, data);
+        return best && {
+          ...award,
+          winner: best.name,
+          statDetails: calculateAwardStats(award.id, best.name, data)
+        };
+      }
+
+      case 'snatched_defeat': {
+        // Lost after leading by 15+ points. The mirror image of remember_the_time, at a lower bar.
+        const best = pickBest(teamStats.filter((_, i) => { const g = gameMargins(data); return g && g.winner !== i && g.blownLead >= 15; }), () => [], id, data);
+        return best && {
+          ...award,
+          winner: best.name,
+          statDetails: calculateAwardStats(award.id, best.name, data)
+        };
+      }
+
+      case 'cold_feet':
+      case 'folding_chairs': {
+        // Most folds that earned nothing: min 5 in a game, 10 in a series.
+        const folders = teamStats
+          .map((team, teamIndex) => ({ name: team.name, folds: emptyHandedFolds(teamIndex, data) }))
+          .filter(t => t.folds >= (id === 'cold_feet' ? 5 : 10));
+        const best = pickBest(folders, t => [t.folds], id, data);
+        return best && {
+          ...award,
+          winner: best.name,
+          statDetails: calculateAwardStats(award.id, best.name, data)
+        };
+      }
+
       case 'helping_hand': {
         // Team that gave away the most points in negotiations
         const teamsWithNegotiations = teamStats.map(team => {
@@ -1233,12 +1374,34 @@ export function evaluateAward(award: AwardDefinition, data: AwardTrackingData): 
     if (playerStats.length === 0) return null;
     
     switch (id) {
+      case 'flawless': {
+        // Made every bid (min 5). Most bids wins.
+        const best = pickBest(playerStats.filter(p => p.bidsWon >= 5 && p.bidsFailed === 0), p => [p.bidsWon], id, data);
+        return best && {
+          ...award,
+          winner: best.name,
+          statDetails: calculateAwardStats(award.id, best.name, data)
+        };
+      }
+
+      case 'wallflower': {
+        // Fewest unforced bids won, at most 1.
+        const won = unforcedBidsWon(data);
+        const quiet = playerStats.map((p, i) => ({ name: p.name, bids: won?.[i] ?? Infinity })).filter(p => p.bids <= 1);
+        const best = pickBest(quiet, p => [-p.bids], id, data);
+        return best && {
+          ...award,
+          winner: best.name,
+          statDetails: calculateAwardStats(award.id, best.name, data)
+        };
+      }
+
       case 'trump_master': {
-        // Highest suited (non-no-trump) success rate, min 3 bids. A "master" must actually be good:
-        // without the 70% floor someone qualified in ~99% of games, sometimes at 33%.
+        // Highest suited (non-no-trump) success rate, min 5 bids. A "master" must actually be good:
+        // with only 3 bids required, someone made 70% of them in ~96% of games.
         const masters = playerStats
           .map(player => ({ name: player.name, ...suitedBids(player) }))
-          .filter(p => p.attempts >= 3 && p.successes / p.attempts >= 0.7);
+          .filter(p => p.attempts >= 5 && p.successes / p.attempts >= 0.7);
         const best = pickBest(masters, p => [p.successes / p.attempts, p.attempts], id, data);
         return best && {
           ...award,
@@ -1250,13 +1413,13 @@ export function evaluateAward(award: AwardDefinition, data: AwardTrackingData): 
 
       
       case 'bid_royalty': {
-        // Player who DOMINATED the bidding: the most bids won (min 3), with a clear untied lead.
+        // Player who DOMINATED the bidding: the most bids won (min 6), with a clear untied lead.
         // Without these floors this award trivially fires every game (someone always bids the most).
         const winner = playerStats.reduce((most, current) =>
           current.bidsWon > most.bidsWon ? current : most
         );
 
-        if (winner.bidsWon < 3) return null;
+        if (winner.bidsWon < 6) return null;
         const tiedForLead = playerStats.some(p => p !== winner && p.bidsWon === winner.bidsWon);
         if (tiedForLead) return null;
 
@@ -1688,10 +1851,10 @@ export function evaluateAward(award: AwardDefinition, data: AwardTrackingData): 
 // touching every award definition.
 const GAME_DUBIOUS_IDS = new Set([
   'overreaching', 'false_confidence', 'helping_hand', 'playing_it_safe', 'no_trump_no_problem',
-  'reeks_of_weakness',
+  'reeks_of_weakness', 'wallflower', 'cold_feet', 'snatched_defeat',
 ]);
 const SERIES_DUBIOUS_IDS = new Set([
-  'moon_struck', 'punching_bag', 'feast_or_famine', 'big_talker', 'shoat',
+  'moon_struck', 'punching_bag', 'feast_or_famine', 'big_talker', 'shoat', 'folding_chairs',
 ]);
 
 type AwardCategory = 'team' | 'player' | 'dubious';
@@ -1721,10 +1884,10 @@ const AWARD_WEIGHTS: Record<string, number> = {
   // Uncommon / characterful.
   footprints_in_the_sand: 2, playing_it_safe: 2, bid_specialists: 2, no_trump_no_problem: 2,
   false_confidence: 2, helping_hand: 2, clutch_player: 2, suit_specialist: 2, misery_loves_company: 2,
-  cut_to_the_quick: 2,
+  cut_to_the_quick: 2, flawless: 2, cold_feet: 2, snatched_defeat: 2,
   // Everything else (bid_royalty, trump_master, overreaching, defensive_fortress,
   // defensive_specialists, bid_bullies, streak_masters, series_mvp, feast_or_famine,
-  // punching_bag) defaults to weight 1.
+  // punching_bag, wallflower, steamroller, folding_chairs) defaults to weight 1.
 };
 const awardWeight = (id: string): number => AWARD_WEIGHTS[id] ?? 1;
 
@@ -1751,6 +1914,9 @@ function weightedPick(items: AwardWithWinner[], rng: () => number): AwardWithWin
  * Weighted sampling among the eligible gives every award a shot (with rarer/notable ones favoured
  * via AWARD_WEIGHTS) and adds variety across games.
  *
+ * When nobody earned anything in a category, its slot goes to another eligible award from any
+ * category, so three awards show whenever three were earned.
+ *
  * `rng` is injectable so tests can seed it for determinism; production uses Math.random.
  */
 function selectAwardsByCategory(
@@ -1759,19 +1925,19 @@ function selectAwardsByCategory(
   rng: () => number,
 ): AwardWithWinner[] {
   const selected: AwardWithWinner[] = [];
-  for (const category of ['team', 'player', 'dubious'] as AwardCategory[]) {
-    const eligible = awards
-      .filter(a => awardCategory(a) === category)
-      .map(a => evaluateAward(a, data))
-      .filter((r): r is AwardWithWinner => r !== null);
-    const pick = weightedPick(eligible, rng);
+  const earned = awards.map(a => evaluateAward(a, data)).filter((r): r is AwardWithWinner => r !== null);
+  const pickFrom = (candidates: AwardWithWinner[]) => {
+    const pick = weightedPick(candidates.filter(a => !selected.includes(a)), rng);
     if (pick) selected.push(pick);
-  }
+  };
+  const categories: AwardCategory[] = ['team', 'player', 'dubious'];
+  for (const category of categories) pickFrom(earned.filter(a => awardCategory(a) === category));
+  for (let empty = categories.length - selected.length; empty > 0; empty--) pickFrom(earned);
   return selected;
 }
 
 /**
- * Select awards for a completed single game (up to 3: one team, one player, one dubious).
+ * Select awards for a completed single game (up to 3: one team, one player, one dubious, with gaps filled).
  */
 export function selectGameAwards(
   data: AwardTrackingData,
@@ -1785,7 +1951,7 @@ export function selectGameAwards(
 }
 
 /**
- * Select awards for a completed series (up to 3: one team, one player, one dubious).
+ * Select awards for a completed series (up to 3: one team, one player, one dubious, with gaps filled).
  */
 export function selectSeriesAwards(
   data: AwardTrackingData,

@@ -1,7 +1,7 @@
 // Statistical regression guard for award SELECTION.
 //
 // The selection algorithm picks one team + one player + one "dubious" award at random from among
-// the ELIGIBLE awards in each category. This suite simulates thousands of seeded games and asserts
+// the ELIGIBLE awards in each category; a category nobody earned gives its slot to another award. This suite simulates thousands of seeded games and asserts
 // distributional properties that the old "first-eligible, then break" algorithm violated — most
 // importantly that NO award is starved: if an award's own logic makes it eligible, selection must
 // actually surface it a fair fraction of the time. (Pre-fix, e.g. footprints_in_the_sand was
@@ -23,7 +23,8 @@ interface Tally {
   eligible: Record<string, number>;
   selected: Record<string, number>;
   maxPerGame: number;
-  categoryViolations: number; // games with >1 award of the same category
+  categoryViolations: number; // games that doubled up on a category while an earned one was left out
+  shortChanged: number; // games showing fewer awards than they could
 }
 
 const MIN_SAMPLE = 100;
@@ -36,7 +37,7 @@ function simulate(n: number, seed: number): Tally {
   const rand = seededRng(seed);
   const styles: GameStyle[] = ['random', 'conservative', 'aggressive'];
   const t: Tally = {
-    completed: 0, totalAwards: 0, maxPerGame: 0, categoryViolations: 0,
+    completed: 0, totalAwards: 0, maxPerGame: 0, categoryViolations: 0, shortChanged: 0,
     eligible: {}, selected: {},
   };
   for (const a of gameAwards) { t.eligible[a.id] = 0; t.selected[a.id] = 0; }
@@ -48,15 +49,17 @@ function simulate(n: number, seed: number): Tally {
     const data = trackAwardData(
       m.state.hands, m.state.players, m.state.teams, m.getScores(), m.getWinner(),
     );
-    for (const a of gameAwards) if (evaluateAward(a, data)) t.eligible[a.id]++;
+    const earned = gameAwards.filter(a => evaluateAward(a, data)).map(a => a.id);
+    for (const id of earned) t.eligible[id]++;
 
     const selected = selectGameAwards(data, rand);
     t.totalAwards += selected.length;
     t.maxPerGame = Math.max(t.maxPerGame, selected.length);
     for (const id of selected.map(a => a.id)) t.selected[id]++;
 
-    const cats = selected.map(a => categoryOf(a.id));
-    if (new Set(cats).size !== cats.length) t.categoryViolations++;
+    if (new Set(selected.map(a => a.id)).size !== Math.min(3, earned.length)) t.shortChanged++;
+    const shownCats = new Set(selected.map(a => categoryOf(a.id)));
+    if (shownCats.size !== new Set(earned.map(categoryOf)).size) t.categoryViolations++;
   }
   return t;
 }
@@ -70,9 +73,14 @@ describe('Award selection — statistical regression', () => {
     expect(t.completed).toBeGreaterThan(N * 0.9);
   });
 
-  it('never selects more than one award per category (max 3 total)', () => {
+  it('shows every category somebody earned, max 3 awards in total', () => {
     expect(t.maxPerGame).toBeLessThanOrEqual(3);
     expect(t.categoryViolations).toBe(0);
+  });
+
+  it('fills the slot of a category nobody earned, without repeating an award', () => {
+    expect(t.shortChanged).toBe(0);
+    expect(t.totalAwards / t.completed).toBeGreaterThan(2.9);
   });
 
   it('surfaces a healthy average number of awards per game', () => {

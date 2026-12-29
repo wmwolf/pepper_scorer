@@ -73,6 +73,18 @@ const stdDev = (xs: number[]): number => {
   const m = sum(xs) / xs.length;
   return Math.sqrt(sum(xs.map(x => (x - m) ** 2)) / xs.length);
 };
+const emptyFolds = (d: AwardTrackingData): number =>
+  maxOf(perTeam(d, h => [1 - h.team, h.folded && h.tricks === 0 ? 1 : 0]));
+/** The losing team's lead after each hand of a single game (negative = behind). */
+const loserLeads = (d: AwardTrackingData): number[] => {
+  const w = d.winningTeam;
+  if (w === null || w === undefined) return [];
+  let lead = 0;
+  return d.hands.filter(code => code.length === 6).map(code => {
+    const s = calculateScore(code);
+    return (lead += s[1 - w] - s[w]);
+  });
+};
 const failedNoTrump = (p: PlayerStats): number => p.trumpBids.N.attempts - p.trumpBids.N.successes;
 
 export const METRICS: Record<string, Metric> = {
@@ -118,8 +130,20 @@ export const METRICS: Record<string, Metric> = {
     label: 'tricks taken on defense', current: 6, candidates: [4, 5, 6],
     value: d => maxOf(bidHands(d).filter(h => !h.folded).map(h => h.tricks)),
   },
+  steamroller: {
+    label: 'winning margin', current: 30, candidates: [20, 25, 30, 35, 40],
+    value: d => -(loserLeads(d).at(-1) ?? Infinity),
+  },
+  flawless: {
+    label: 'bids by a player who made them all', current: 5, candidates: [4, 5, 6, 7],
+    value: d => {
+      const all = perSeat(d, () => true);
+      const set = perSeat(d, h => h.points < 0);
+      return maxOf(all.map((n, i) => (set[i] === 0 ? n : NONE)));
+    },
+  },
   trump_master: {
-    label: 'suited bids by a player making 70%+', current: 3, candidates: [3, 4, 5, 6, 7],
+    label: 'suited bids by a player making 70%+', current: 5, candidates: [3, 4, 5, 6, 7],
     value: d => maxOf(players(d).map(p => {
       const suited = Object.entries(p.trumpBids).filter(([s]) => s !== 'N').map(([, r]) => r);
       const attempts = sum(suited.map(r => r.attempts));
@@ -127,7 +151,7 @@ export const METRICS: Record<string, Metric> = {
     })),
   },
   bid_royalty: {
-    label: 'bids won by one player', current: 3, candidates: [3, 5, 6, 7, 8], withheldOnTie: true,
+    label: 'bids won by one player', current: 6, candidates: [3, 5, 6, 7, 8], withheldOnTie: true,
     value: d => maxOf(players(d).map(p => p.bidsWon)),
   },
   honeypot: {
@@ -183,7 +207,23 @@ export const METRICS: Record<string, Metric> = {
     label: '6-bids won by one player', current: 2, candidates: [1, 2, 3],
     value: d => maxOf(perSeat(d, h => h.bid === 6)),
   },
+  wallflower: {
+    label: 'minus the fewest unforced bids won', current: -1, candidates: [-2, -1, 0],
+    value: d => {
+      const won = perSeat(d, h => h.bid !== 'P');
+      return sum(won) >= 8 ? -Math.min(...won) : NONE;
+    },
+  },
+  cold_feet: {
+    label: 'folds for nothing by one team', current: 5, candidates: [4, 5, 6, 7], value: emptyFolds,
+  },
+  snatched_defeat: {
+    label: 'lead blown by the losers', current: 15, candidates: [10, 15, 20, 25], value: d => maxOf(loserLeads(d)),
+  },
   // --- Series ---
+  folding_chairs: {
+    label: 'folds for nothing by one team', current: 10, candidates: [8, 9, 10, 11, 12], value: emptyFolds,
+  },
   defensive_specialists: {
     label: "better team's % of successful defenses", current: 50, candidates: [40, 50, 55, 60, 65, 70],
     value: d => maxOf(Object.values(d.teamStats).map(t => (t.totalDefenses >= 5 ? 100 * t.defensiveSuccessRate : NONE))),
@@ -267,7 +307,7 @@ export interface AwardReport {
   scope: Scope;
   samples: number;
   style: TableStyle;
-  /** Fraction of samples with nothing to show in each bucket. */
+  /** Fraction of samples in which nobody earned anything in each bucket (another award fills in). */
   empty: Record<'team' | 'player' | 'dubious', number>;
   /** Fraction of samples that show all three awards. */
   allThree: number;

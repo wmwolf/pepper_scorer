@@ -2247,7 +2247,15 @@ function createConfettiEffect() {
       'boxing-glove': '🥊',
       'megaphone': '📣',
       'skunk': '🦨',
-      'poop': '💩'
+      'poop': '💩',
+      'steamroller': '🚜',
+      'gem': '💎',
+      'flower': '🌼',
+      'ice': '🧊',
+      'broken-heart': '💔',
+      'chair': '🪑',
+      'footprints': '👣',
+      'ban': '🚫'
     };
     
     const iconEmoji = iconMap[award.icon] || '🏆'; // Default to trophy if icon not found

@@ -45,10 +45,11 @@ describe('sim award report', () => {
       const rates = row.curve.map(c => c.rate);
       expect(rates).toEqual([...rates].sort((a, b) => b - a)); // stricter cutoff, never commoner
     }
-    // One award is shown per bucket unless nobody earned any.
+    // At least one award is shown in every bucket somebody earned; the rest fill empty slots.
     for (const bucket of ['team', 'player', 'dubious'] as const) {
       const shown = r.rows.filter(x => x.bucket === bucket).reduce((s, x) => s + x.shown, 0);
-      expect(shown).toBeCloseTo(1 - r.empty[bucket], 6);
+      expect(shown).toBeGreaterThanOrEqual(1 - r.empty[bucket] - 1e-9);
     }
+    expect(r.allThree).toBeGreaterThan(0.95);
   });
 });

@@ -51,7 +51,7 @@ function print(r: AwardReport): void {
   console.log(`  trump: ${mix(t.trumps)}`);
   console.log(`  folded ${pct(t.folded)} (with free tricks ${pct(t.negotiated)}), bidders set ${pct(t.biddersSet)}, defenders set ${pct(t.defendersSet)}`);
   console.log(`  all three awards shown: ${pct(r.allThree)}`);
-  console.log(`  nothing to show: team ${pct(r.empty.team)}, player ${pct(r.empty.player)}, dubious ${pct(r.empty.dubious)}\n`);
+  console.log(`  nobody earned: team ${pct(r.empty.team)}, player ${pct(r.empty.player)}, dubious ${pct(r.empty.dubious)}\n`);
   console.log(`${'award'.padEnd(24)}${'earned'.padStart(8)}${'shown'.padStart(8)}   rate at each cutoff ([current])`);
   for (const bucket of ['team', 'player', 'dubious'] as const) {
     console.log(`-- ${bucket}`);

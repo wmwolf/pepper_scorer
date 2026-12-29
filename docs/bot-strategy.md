@@ -195,32 +195,48 @@ Bill called the first version "a tad aggressive". **The mix is an educated guess
 
 How often someone *earns* each award, at three tables (10,000 games or 4,000 series each).
 
-These use the award rules as of the 2026-12-29 audit (PR 23).
+These use the current award rules: the 2026-12-29 audit (PR 23) plus the additions described below.
 
 ### Easy at every table
 
 | Award | Cautious | Mixed | Steady | Cutoff now | Alternatives (mixed table) |
 | :-- | --: | --: | --: | :-- | :-- |
 | Series MVP | 97% | 97% | 98% | net above 0, untied | Fine if you want an MVP every series; 50 points: 46% |
-| Trump Master | 99% | 96% | 94% | 3 suited bids, 70% made | The 70% bar barely bites; 6 bids: 45%, 7 bids: 29% |
-| Bid Royalty | 77% | 82% | 79% | 3 bids, untied | 3 is always met; 8 bids: 42% before ties |
 | Streak Masters | 79% | 80% | 83% | 4 hands, untied | 6: 48%, 8: 13%, before ties |
 | Suit Specialist | 70% | 70% | 69% | 5 bids, 70% made | 90% made: 37% |
 
-Pepper Perfect was on this list at 84% of series; it now needs 2 pepper sets (59%).
+Three awards came off this list with tighter cutoffs. At the mixed table, Trump Master (5 suited bids) went from
+96% to 69%, Bid Royalty (6 bids) from 82% to 71%, and Pepper Perfect (2 pepper sets) from 84% to 59%.
 
-### Are there three awards to show?
+### Always three awards to show
 
-A result should almost always show one team, one player and one dubious award. Series mostly do; single games
-don't, because the dubious slot is often empty. Check the "all three awards shown" line of the report before
-tightening anything: Trump Master and Bid Royalty are easy, but they are what keeps the player slot filled.
+A result should show one team, one player and one dubious award. Single games often couldn't: nearly every
+dubious award mocked *aggressive* play, so a quiet game had nothing to tease. Two changes fixed that.
+
+1. **New awards for the gaps.** Tested against about two dozen ideas, these filled the most empty slots:
+
+   | Award | Type | Given for | Cautious | Mixed | Steady |
+   | :-- | :-- | :-- | --: | --: | --: |
+   | Wallflower | dubious | at most 1 bid won after the pepper round | 36% | 38% | 26% |
+   | Cold Feet | dubious | 5 folds without a free trick | 36% | 34% | 29% |
+   | Snatched Defeat | dubious | led by 15, lost | 17% | 24% | 31% |
+   | Steamroller | team | won by 30 | 23% | 40% | 56% |
+   | Flawless | player | made every bid, at least 5 | 53% | 35% | 24% |
+   | Folding Chairs (series) | dubious | 10 folds without a free trick | 45% | 45% | 36% |
+
+2. **Gap filling.** If nobody earned anything in a category, its slot goes to another earned award.
 
 | All three shown | Cautious | Mixed | Steady |
 | :-- | --: | --: | --: |
-| Games, before the 2026-12-29 audit | 70% | 80% | 86% |
-| Games, now | 48% | 65% | 78% |
-| Games, if Trump Master needed 6 bids and Bid Royalty 8 | 38% | 55% | 68% |
-| Series, now | 57% | 85% | 96% |
+| Games, before | 48% | 63% | 78% |
+| Games, now | 98.3% | 98.7% | 99.0% |
+| Series, before | 58% | 84% | 97% |
+| Series, now | 98.5% | 99.7% | 100% |
+
+Even without gap filling, the dubious slot at the mixed table is now empty in 10% of games rather than 32%. Check
+the "all three awards shown" line of the report after changing any cutoff.
+
+Not worth adding: winning by 3 or less happens in 2% of games, and always calling the same trump in 3%.
 
 ### Rare at every table
 
