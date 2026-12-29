@@ -1,0 +1,217 @@
+// Runs the practice page: draws the session, times the bots, and turns taps into actions.
+
+import { rngFromHands } from '../lib/awardRng';
+import { nextDecision, type Action } from '../sim/hand';
+import { SUIT_OF } from '../sim/cards';
+import { NOTHING, type Talk } from '../sim/talk';
+import { hint } from './hints';
+import { gameHtml, type Screen } from './render';
+import {
+  SAVE_KEY, botMove, dealNext, myDecision, myView, newSession, onlyMove, restore, save, submit, type Session,
+} from './session';
+import { readChoices } from './table';
+import { SUIT_WORDS } from './words';
+
+const HINTS_KEY = 'practiceHints';
+const BOTS_KEY = 'practiceBots';
+/** Milliseconds: long enough to follow, short enough not to drag. Tapping the table skips a wait. */
+const PACE = { card: 650, talk: 1300, other: 850, trick: 1500 };
+
+/** Storage can be full or blocked (private browsing); the game should carry on without it. */
+const store = {
+  get: (key: string): string | null => { try { return localStorage.getItem(key); } catch { return null; } },
+  set: (key: string, value: string): void => { try { localStorage.setItem(key, value); } catch { /* play on, unsaved */ } },
+};
+
+export function startPractice(): void {
+  const start = document.getElementById('practice-start');
+  const root = document.getElementById('practice-game');
+  const startHints = document.getElementById('practice-start-hints') as HTMLInputElement | null;
+  if (!start || !root) return;
+  const selects = Array.from(start.querySelectorAll<HTMLSelectElement>('select[data-bot]'));
+
+  let s: Session;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let pending: (() => void) | null = null;
+  const screen: Screen = {
+    holding: false, picked: null, talk: { ...NOTHING }, hint: null, autoHints: store.get(HINTS_KEY) === 'on',
+    notice: null, awards: null, confirmingNew: false,
+  };
+
+  const draw = () => {
+    // Redrawing replaces the buttons, so put keyboard focus back where it was.
+    const focused = document.activeElement instanceof HTMLElement && root.contains(document.activeElement)
+      ? document.activeElement.dataset : null;
+    root.innerHTML = gameHtml(s, screen);
+    if (focused?.do) {
+      const same = root.querySelector<HTMLElement>(`[data-do="${focused.do}"][data-arg="${focused.arg ?? ''}"]`)
+        ?? root.querySelector<HTMLElement>('.pt-panel button, .pt-hand button');
+      same?.focus({ preventScroll: true });
+    }
+  };
+
+  const wait = (ms: number, then: () => void) => {
+    clearTimeout(timer);
+    pending = () => { clearTimeout(timer); pending = null; then(); };
+    timer = setTimeout(pending, ms);
+  };
+
+  /** Draw, then arrange whatever happens next without me. */
+  const carryOn = () => {
+    clearTimeout(timer);
+    pending = null;
+    store.set(SAVE_KEY, save(s));
+    if (screen.holding) {
+      draw();
+      wait(PACE.trick, () => { screen.holding = false; carryOn(); });
+      return;
+    }
+    const d = nextDecision(s.hand);
+    if (!d) {
+      if (s.game.isGameComplete()) void showAwards();
+      draw();
+      return;
+    }
+    const forced = onlyMove(s);
+    if (d.seat === s.me && !forced) {
+      if (screen.autoHints && !screen.hint) giveHint();
+      draw();
+      return;
+    }
+    draw();
+    const talked = s.hand.talk.length > 0 && s.hand.trick.length === 0 && s.hand.tricks.length === 0;
+    wait(talked ? PACE.talk : d.kind === 'card' ? PACE.card : PACE.other, () => {
+      moved(() => (forced ? submit(s, forced) : botMove(s)));
+    });
+  };
+
+  const moved = (move: () => void) => {
+    const before = s.hand.tricks.length;
+    move();
+    Object.assign(screen, { picked: null, talk: { ...NOTHING }, hint: null, notice: null, holding: s.hand.tricks.length > before });
+    carryOn();
+  };
+  const mine = (action: Action) => moved(() => submit(s, action));
+
+  const giveHint = () => {
+    const d = myDecision(s);
+    if (d) screen.hint = hint(d, myView(s), s.game.getScores());
+  };
+
+  const begin = (session: Session) => {
+    s = session;
+    Object.assign(screen, { holding: false, picked: null, talk: { ...NOTHING }, hint: null, notice: null, awards: null, confirmingNew: false });
+    start.hidden = true;
+    root.hidden = false;
+    carryOn();
+  };
+
+  /** The awards code is large, so it loads only when a game ends. */
+  const showAwards = async () => {
+    if (screen.awards) return;
+    const ended = s;
+    try {
+      const [{ trackAwardData }, { selectGameAwards }] = await Promise.all([
+        import('../lib/statistics-util'), import('../lib/pepper-awards')]);
+      const { hands, players, teams } = ended.game.state;
+      const data = trackAwardData(hands, players, teams, ended.game.getScores(), ended.game.getWinner()!);
+      if (s !== ended) return;
+      screen.awards = selectGameAwards(data, rngFromHands(data.hands));
+      draw();
+    } catch (error) {
+      console.error('Could not load the awards:', error);
+    }
+  };
+
+  const tapCard = (card: number) => {
+    const d = myDecision(s);
+    if (!d || !('cards' in d)) return;
+    if (!d.cards.includes(card)) {
+      const led = SUIT_OF[s.hand.trump!][s.hand.trick[0].card];
+      screen.notice = `You have to follow suit: play a ${SUIT_WORDS[led].slice(0, -1)}.`;
+      draw();
+    } else if (d.kind === 'card') mine({ kind: 'card', card });
+    else { screen.picked = screen.picked === card ? null : card; draw(); }
+  };
+
+  const press = (what: string, arg: string) => {
+    const kind = myDecision(s)?.kind;
+    switch (what) {
+      case 'skip': pending?.(); return;
+      case 'card': if (!screen.holding && !screen.confirmingNew) tapCard(Number(arg)); return;
+      case 'next': dealNext(s); carryOn(); return;
+      case 'again': begin(newSession(Math.random, readChoices(store.get(BOTS_KEY)))); return;
+      case 'setup': setUp(); return;
+      case 'new':
+        if (s.game.isGameComplete()) { setUp(); return; }
+        clearTimeout(timer);
+        pending = null;
+        screen.confirmingNew = true;
+        draw();
+        return;
+      case 'keep': screen.confirmingNew = false; carryOn(); return;
+      case 'hint': giveHint(); draw(); return;
+      case 'stop': {
+        const k = arg as keyof Talk;
+        screen.talk = { ...screen.talk, [k]: (screen.talk[k] + 1) % (k === 'on' ? 3 : k === 'longOn' ? 2 : 5) };
+        draw();
+        return;
+      }
+      case 'clear': screen.talk = { ...NOTHING }; draw(); return;
+      case 'finish':
+        while (nextDecision(s.hand)) botMove(s);
+        screen.holding = false;
+        carryOn();
+        return;
+    }
+    // The rest answer the question being asked; ignore a late tap on an old one.
+    if (kind === 'bid' && what === 'bid') mine({ kind, level: arg === '' ? null : Number(arg) });
+    else if (kind === 'trump' && what === 'trump') mine({ kind, trump: Number(arg) });
+    else if ((kind === 'pass' || kind === 'discard') && what === 'confirm' && screen.picked !== null) mine({ kind, card: screen.picked });
+    else if (kind === 'talk' && what === 'talk') mine({ kind, talk: screen.talk });
+    else if (kind === 'defend' && what === 'ask') mine({ kind, choice: 'ask', tricks: Number(arg) });
+    else if (kind === 'defend' && what === 'defend') mine({ kind, choice: arg === 'fold' ? 'fold' : 'play' });
+    else if (kind === 'grant' && what === 'grant') mine({ kind, yes: arg === 'yes' });
+    else if (kind === 'refused' && what === 'refused') mine({ kind, choice: arg === 'fold' ? 'fold' : 'play' });
+  };
+
+  root.addEventListener('click', e => {
+    const el = e.target instanceof Element ? e.target.closest<HTMLElement>('[data-do]') : null;
+    if (!el) return;
+    if (el.dataset.do === 'auto-hints') return; // handled as a change
+    press(el.dataset.do!, el.dataset.arg ?? '');
+  });
+  const setAutoHints = (on: boolean) => { screen.autoHints = on; store.set(HINTS_KEY, on ? 'on' : 'off'); };
+  root.addEventListener('change', e => {
+    if (!(e.target instanceof HTMLInputElement) || e.target.dataset.do !== 'auto-hints') return;
+    setAutoHints(e.target.checked);
+    if (e.target.checked) giveHint(); else screen.hint = null;
+    draw();
+  });
+
+  /** The setup screen. The game in progress stays saved until the new one is dealt. */
+  const setUp = () => {
+    clearTimeout(timer);
+    pending = null;
+    const choices = readChoices(store.get(BOTS_KEY));
+    for (const el of selects) el.value = choices[Number(el.dataset.bot)][el.dataset.trait as 'skill' | 'style'];
+    if (startHints) startHints.checked = screen.autoHints;
+    root.hidden = true;
+    start.hidden = false;
+  };
+
+  document.getElementById('practice-surprise')?.addEventListener('click', () => {
+    for (const el of selects) el.value = 'surprise';
+  });
+  document.getElementById('practice-start-btn')?.addEventListener('click', () => {
+    const choices = readChoices(null);
+    for (const el of selects) Object.assign(choices[Number(el.dataset.bot)], { [el.dataset.trait!]: el.value });
+    store.set(BOTS_KEY, JSON.stringify(choices));
+    if (startHints) setAutoHints(startHints.checked);
+    begin(newSession(Math.random, choices));
+  });
+
+  const saved = restore(store.get(SAVE_KEY));
+  if (saved) begin(saved);
+  else setUp();
+}

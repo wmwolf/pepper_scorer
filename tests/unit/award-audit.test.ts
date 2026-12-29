@@ -192,8 +192,8 @@ describe('awards for quiet and lopsided games', () => {
 })
 
 describe('award icons', () => {
-  it('every award has an emoji in game.ts, not the fallback trophy', () => {
-    const source = readFileSync('src/lib/game.ts', 'utf8')
+  it('every award has an emoji in awardCard.ts, not the fallback trophy', () => {
+    const source = readFileSync('src/lib/awardCard.ts', 'utf8')
     expect(defs.filter(d => !source.includes(`'${d.icon}': '`)).map(d => d.icon)).toEqual([])
   })
 })

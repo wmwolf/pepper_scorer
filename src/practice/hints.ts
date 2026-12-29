@@ -1,0 +1,201 @@
+// Hints: what a good player would do here, and why, in words a learner can use.
+//
+// The advice comes from the tuned strategy with no misjudgement, and card play from the solver over
+// sampled deals, so a hint only ever uses what the player can see. Every reason must be TRUE of the
+// position; when none of the usual ones fits, say plainly that it came from trying the hands out.
+
+import { decide, heardStops, playViewOf } from '../sim/bots';
+import { heuristicPlayer } from '../sim/cardplay';
+import { ACE, LEFT, NO_TRUMP, POWER, SUIT_OF, bySuit, trickValue, type Card, type Rng } from '../sim/cards';
+import { handTricks } from '../sim/evaluate';
+import { partnerOf, teamOf, type Action, type Decision, type SeatView } from '../sim/hand';
+import { expertPlayer } from '../sim/solver';
+import { BID_POINTS, STEADY, TUNED, bestTrump } from '../sim/strategy';
+import { announce, say } from '../sim/talk';
+import {
+  BID_WORDS, NUMBER_WORDS, SUIT_WORD, SUIT_WORDS, TRICKS_NEEDED, TRUMP_WORDS, aBid, cardWords, list, plural, sentence,
+} from './words';
+
+export interface Hint { action: Action; text: string }
+
+/** Deals sampled per card choice: plenty for good advice, and still instant. */
+const WORLDS = 60;
+
+export function hint(d: Decision, view: SeatView, scores: readonly [number, number], rng: Rng = Math.random): Hint {
+  if (d.kind === 'card') {
+    const card = bestCard(view, rng);
+    return { action: { kind: 'card', card }, text: cardReason(card, d.cards, view) };
+  }
+  const action = decide(d, view, { strategy: TUNED, personality: STEADY }, scores, rng, {});
+  return { action, text: reason(action, d, view, scores) };
+}
+
+/** The solver's pick. Equal choices go to the rule-of-thumb play, then to the lower card. */
+function bestCard(view: SeatView, rng: Rng): Card {
+  const pv = playViewOf(view);
+  const usual = heuristicPlayer(pv);
+  const rest = pv.hand.filter(c => c !== usual).sort((a, b) => trickValue(a, -1, pv.trump) - trickValue(b, -1, pv.trump)
+    || POWER[pv.trump][a] - POWER[pv.trump][b]);
+  return expertPlayer(WORLDS, rng)({ ...pv, hand: [usual, ...rest] });
+}
+
+/** "about 4 or 5 tricks": never more precise than the estimate deserves. */
+function about(value: number): string {
+  const v = Math.max(0, Math.min(6, value));
+  const low = Math.floor(v);
+  const part = v - low;
+  if (part < 0.3) return `about ${plural(low, 'trick')}`;
+  if (part > 0.7) return `about ${plural(low + 1, 'trick')}`;
+  return `${NUMBER_WORDS[low]} or ${NUMBER_WORDS[low + 1]} tricks`;
+}
+
+const wins = (a: number, b: number): boolean => a >= 42 && a > b;
+
+function reason(action: Action, d: Decision, view: SeatView, scores: readonly [number, number]): string {
+  const us = scores[teamOf(view.seat)];
+  const them = scores[1 - teamOf(view.seat)];
+  const { hand, level } = view;
+  const trump = view.trump ?? NO_TRUMP;
+
+  switch (action.kind) {
+    case 'bid': {
+      const call = bestTrump(hand, TUNED, STEADY, () => 0.5);
+      const worth = about(call.value);
+      const calling = TRUMP_WORDS[call.trump];
+      if (action.level === null) {
+        if (level >= 0 && view.bidder === partnerOf(view.seat) && wins(us + BID_POINTS[level], them)) {
+          return 'Pass. Your partner\'s bid already wins the game if they make it.';
+        }
+        if (level === 4) return 'Pass. Nothing beats a double moon.';
+        return `Pass. Your best call is ${calling}, good for ${worth} with your partner's card. That isn't enough for ${aBid(level + 1)}.`;
+      }
+      if (action.level >= 3) {
+        return `Bid ${aBid(action.level)}. With ${calling}, this hand has a real chance to take every trick.`;
+      }
+      const stretch = call.value < TRICKS_NEEDED[action.level] - 0.5;
+      const why = !stretch ? ''
+        : wins(them + (level >= 0 ? BID_POINTS[level] : 4), us)
+          ? ' It\'s a stretch, but letting them have the bid could lose the game.'
+          : ' It\'s a slight stretch, but worth the risk.';
+      return `Bid ${BID_WORDS[action.level]}. With ${calling}, your hand is good for ${worth}, counting the card your partner will pass you.${why}`;
+    }
+    case 'trump': {
+      const value = about(handTricks(hand, action.trump, false));
+      if (action.trump === NO_TRUMP) return `Call no trump. Your high cards are spread out, and are good for ${value}.`;
+      const held = hand.filter(c => SUIT_OF[action.trump][c] === action.trump);
+      const bowers = held.filter(c => POWER[action.trump][c] > ACE).map(c => (POWER[action.trump][c] === 8 ? 'right' : 'left'));
+      const including = bowers.length ? `, including the ${list(bowers)} bower${bowers.length > 1 ? 's' : ''}` : '';
+      const clubs = action.trump === 0 ? ' The other team can\'t fold against clubs.' : '';
+      return `Call ${TRUMP_WORDS[action.trump]}. You'd have ${plural(held.length, 'trump')}${including}. That's good for ${value} with your partner's card.${clubs}`;
+    }
+    case 'pass': {
+      const power = POWER[trump][action.card];
+      const isTrump = SUIT_OF[trump][action.card] === trump;
+      const why = isTrump
+        ? power >= ACE ? 'A top trump helps your partner more than anything else.' : 'You have no aces or top trumps, but any trump helps.'
+        : power === ACE ? 'An ace is the best help you have.' : `You have no ${trump === NO_TRUMP ? '' : 'trumps or '}aces, so give your highest card.`;
+      return `Pass the ${cardWords(action.card, trump)}. ${why}`;
+    }
+    case 'discard': {
+      const suit = SUIT_OF[trump][action.card];
+      const alone = hand.filter(c => SUIT_OF[trump][c] === suit).length === 1;
+      const why = suit === trump ? 'It\'s your weakest card.'
+        : alone && trump !== NO_TRUMP ? `It's your only card in ${SUIT_WORDS[suit]}, so afterwards you can trump that suit.`
+          : 'It\'s a low card from a short suit, so you\'ll miss it least.';
+      return `Give up the ${cardWords(action.card, trump)}. ${why}`;
+    }
+    case 'talk': return talkReason(hand, trump, say(action.talk));
+    case 'defend': {
+      const foldLoses = wins(them + BID_POINTS[level], us);
+      const sure = view.talk.reduce((n, t) => n + t.talk.on, 0);
+      if (action.choice === 'play') {
+        if (sure > 0) return `Play. Between you, you have ${NUMBER_WORDS[sure]} on, which is a sure stop in trump. Always stay on one of those.`;
+        if (foldLoses) return 'Play. Folding would give them the points they need to win the game.';
+        return 'Play. Between you, you have enough stops to expect a trick, and maybe to set them.';
+      }
+      if (action.choice === 'ask') {
+        return `Ask for ${NUMBER_WORDS[action.tricks ?? 1]}. You have some help between you, but not enough to rely on. Free tricks are points without the risk.`;
+      }
+      return `Fold. You don't have enough stops between you. If you play and take no tricks, you lose ${BID_POINTS[level]}.`;
+    }
+    case 'grant': {
+      const asked = d.kind === 'grant' ? d.tricks : 1;
+      const value = handTricks(hand, trump, true);
+      const holds = about(value);
+      if (action.yes) {
+        if (wins(us + BID_POINTS[level], them + asked)) return 'Agree. The points from your bid win you the game.';
+        return `Agree. Your hand is good for ${holds}, and you need ${NUMBER_WORDS[TRICKS_NEEDED[level]]}. This way your ${BID_POINTS[level]} points are certain.`;
+      }
+      if (wins(them + asked, us + BID_POINTS[level])) return 'Refuse. Those points would win them the game.';
+      return `Refuse. Your hand is good for ${holds}, ${value >= TRICKS_NEEDED[level] - 0.25
+        ? 'so you can expect to make the bid without giving anything away' : 'which gives you a fair chance of making it, so don\'t give points away'}.`;
+    }
+    case 'refused': {
+      if (action.choice === 'fold') return 'Fold. You were hoping for a free trick, but you don\'t have enough stops to risk playing.';
+      if (heardStops(view) < TUNED.stayRefused[level]) return 'Play. Folding would give them the points they need to win the game.';
+      return 'Play. You have enough stops between you to expect a trick.';
+    }
+    default: return '';
+  }
+}
+
+function talkReason(hand: Card[], trump: number, words: string): string {
+  const parts: string[] = [];
+  bySuit(hand, trump).forEach((powers, suit) => {
+    if (powers.length === 0) return;
+    const cards = hand.filter(c => SUIT_OF[trump][c] === suit).sort((a, b) => POWER[trump][b] - POWER[trump][a]);
+    const t = announce(cards, trump);
+    const said = say(t);
+    if (said === 'Nothing.') return;
+    const guard = cards.length - 1;
+    const held = t.on === 2 ? 'both bowers'
+      : `the ${cardWords(cards[0], trump)}${guard > 0 ? ` with ${NUMBER_WORDS[guard]} more` : ' alone'}`;
+    parts.push(`${held} is ${said.slice(0, -1).toLowerCase()}`.replace('both bowers is', 'both bowers are'));
+  });
+  if (parts.length === 0) return 'Say "nothing." You don\'t have a card or suit likely to stop them.';
+  return `Say "${words.slice(0, -1).toLowerCase()}." ${sentence(list(parts))}.`;
+}
+
+function cardReason(card: Card, legal: Card[], view: SeatView): string {
+  const trump = view.trump!;
+  const pv = playViewOf(view);
+  const name = cardWords(card, trump);
+  const suit = SUIT_OF[trump][card];
+  const isTrump = suit === trump;
+  /** Nothing still unseen beats it in its own suit. */
+  const isTop = pv.seen.every((seen, c) => seen === 1 || SUIT_OF[trump][c] !== suit || POWER[trump][c] < POWER[trump][card]);
+  const trumpsOut = trump !== NO_TRUMP && pv.seen.some((seen, c) => seen === 0 && SUIT_OF[trump][c] === trump);
+  const play = `Play the ${name}.`;
+  const triedOut = 'It took the most tricks when I tried out the ways the hidden cards could fall.';
+
+  if (view.trick.length === 0) {
+    if (isTrump && isTop) {
+      return `${play} Nobody can beat it${pv.me === 0 && trumpsOut ? ', and it pulls trumps out of the other hands' : ''}.`;
+    }
+    if (isTop) return `${play} It's the highest ${SUIT_WORD[suit]} left${trumpsOut ? ', so only a trump can beat it' : ', and nobody can trump it'}.`;
+    return `${play} ${triedOut}`;
+  }
+
+  const led = SUIT_OF[trump][view.trick[0].card];
+  if (legal.length === 1) {
+    if (suit !== led) return `${play} It's your last card.`;
+    const isLeft = isTrump && POWER[trump][card] === LEFT;
+    return `${play} ${isLeft ? `The left bower counts as a ${SUIT_WORD[suit]}, and it's` : 'It\'s'} your only ${SUIT_WORD[suit]}, so you have to.`;
+  }
+  const value = (c: Card) => trickValue(c, led, trump);
+  const best = view.trick.reduce((a, b) => (value(b.card) > value(a.card) ? b : a));
+  const last = view.trick.length === 2;
+  const partnerAhead = pv.me !== 0 && best.seat !== view.bidder;
+  const canWin = legal.some(c => value(c) > value(best.card));
+  const wouldWin = value(card) > value(best.card);
+
+  if (wouldWin && last) {
+    const cheapest = legal.every(c => value(c) <= value(best.card) || value(c) >= value(card));
+    return `${play} It wins the trick${cheapest && legal.filter(c => value(c) > value(best.card)).length > 1 ? ', and saves your higher card for later' : ''}.`;
+  }
+  if (wouldWin && isTop && (isTrump || !trumpsOut)) return `${play} Nobody left can beat it, so it wins the trick.`;
+  if (wouldWin) return `${play} It beats what's on the table, so the last player needs something better.`;
+  if (partnerAhead && last) return `${play} Your partner already has this trick, so keep your better cards.`;
+  if (!canWin) return `${play} You can't win this trick, so let go of a card you'll miss least.`;
+  return `${play} ${triedOut}`;
+}

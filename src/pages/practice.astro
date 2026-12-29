@@ -1,0 +1,61 @@
+---
+// Practice mode: one person and three bots. Everything on the page is drawn by src/practice/.
+import BaseLayout from '../layouts/BaseLayout.astro';
+import ModeToggle from '../components/mode-toggle.astro';
+import { SKILLS, STYLES } from '../practice/table';
+import '../practice/practice.css';
+
+const seats = ['Your partner', 'On your left', 'On your right'];
+const traits = [
+  { id: 'skill', label: 'Skill', options: Object.entries(SKILLS).map(([id, s]) => [id, s.label]) },
+  { id: 'style', label: 'Style', options: Object.entries(STYLES).map(([id, s]) => [id, s.label]) },
+];
+---
+
+<BaseLayout title="Practice" description="Practice the card game Pepper against three bots" compact>
+  <section id="practice-start" class="max-w-xl mx-auto pt-4" hidden>
+    <ModeToggle active="practice" />
+    <div class="bg-white shadow-sm rounded-lg p-6">
+      <h2 class="text-2xl font-bold text-gray-900 mb-2">Practice with three bots</h2>
+      <p class="text-gray-600 mb-4">
+        You and a partner play two other bots to 42. The bots talk about their stops the way people do, and
+        you decide for your team when you're defending. Your game is saved on this device.
+      </p>
+      <fieldset class="mb-5">
+        <div class="flex items-center justify-between mb-2">
+          <legend class="contents"><span class="font-semibold text-gray-900">The bots</span></legend>
+          <button id="practice-surprise" type="button" class="px-3 py-2 rounded-md text-blue-700 font-medium hover:bg-blue-50">Surprise me</button>
+        </div>
+        <div class="space-y-3">
+          {seats.map((seat, i) => (
+            <div class="grid grid-cols-2 sm:grid-cols-3 gap-2 items-center">
+              <span class="col-span-2 sm:col-span-1 text-gray-700">{seat}</span>
+              {traits.map(t => (
+                <select data-bot={i} data-trait={t.id} aria-label={`${seat}: ${t.label.toLowerCase()}`}
+                  class="w-full min-w-0 rounded-md border border-gray-300 bg-white text-gray-900 px-2 py-2 text-base">
+                  {t.options.map(([id, label]) => <option value={id}>{label}</option>)}
+                  <option value="surprise">Surprise me</option>
+                </select>
+              ))}
+            </div>
+          ))}
+        </div>
+        <p class="mt-3 text-sm text-gray-500">
+          Skill is how well they judge a hand and play their cards. Style is how they bid and defend. A wildcard changes
+          style every hand. You'll find out who the surprises were when the game ends.
+        </p>
+      </fieldset>
+      <label class="flex items-start gap-3 mb-6 text-gray-800">
+        <input id="practice-start-hints" type="checkbox" class="mt-1 h-5 w-5" />
+        <span>Show a hint every turn <span class="block text-sm text-gray-500">Good for learning. You can change this during the game.</span></span>
+      </label>
+      <button id="practice-start-btn" class="w-full py-3 rounded-md bg-blue-600 text-white font-medium hover:bg-blue-700">Deal the cards</button>
+    </div>
+  </section>
+  <section id="practice-game" aria-label="Practice game" hidden></section>
+</BaseLayout>
+
+<script>
+  import { startPractice } from '../practice/app';
+  startPractice();
+</script>

@@ -1,11 +1,13 @@
 ---
 // src/pages/index.astro
 import BaseLayout from '../layouts/BaseLayout.astro';
+import ModeToggle from '../components/mode-toggle.astro';
 import ResumeGameModal from '../components/resume-modal.astro';
 ---
 <ResumeGameModal isVisible={false}/>
 <BaseLayout title="New Game">
   <div class="max-w-3xl mx-auto">
+    <ModeToggle active="score" />
     <!-- Cloud Connection Section -->
     <div id="auth-section" class="bg-blue-50 border border-blue-200 rounded-lg p-4 mb-6">
       <div id="auth-logged-out" class="text-center">

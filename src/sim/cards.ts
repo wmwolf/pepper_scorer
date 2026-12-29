@@ -83,6 +83,14 @@ export function deal(rng: Rng): Card[][] {
   return [0, 1, 2, 3].map(i => deck.slice(i * HAND_SIZE, (i + 1) * HAND_SIZE));
 }
 
+/** Card powers by effective suit, high to low. */
+export function bySuit(hand: Card[], trump: number): number[][] {
+  const suits: number[][] = [[], [], [], []];
+  for (const c of hand) suits[SUIT_OF[trump][c]].push(POWER[trump][c]);
+  for (const s of suits) if (s.length > 1) s.sort((a, b) => b - a);
+  return suits;
+}
+
 /** The cards that may legally be played: follow the led suit if possible. */
 export function legalPlays(hand: Card[], ledSuit: number | null, trump: number): Card[] {
   if (ledSuit === null) return hand;

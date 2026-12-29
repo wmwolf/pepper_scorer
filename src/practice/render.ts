@@ -1,0 +1,312 @@
+// Draws a practice game as HTML. Pure: a session and a little screen state in, a string out.
+// Buttons carry data-do (and data-arg); app.ts listens for them.
+
+import { escapeHtml as esc } from '../lib/html';
+import { generateAwardCardHTML } from '../lib/awardCard';
+import { NO_TRUMP, SUIT_OF, POWER, type Card } from '../sim/cards';
+import { nextDecision, partnerOf, seatAfter, teamOf, type Decision, type HandState } from '../sim/hand';
+import { say, type Talk } from '../sim/talk';
+import type { Hint } from './hints';
+import { describePlayer } from './table';
+import { handNumber, myDecision, myView, onlyMove, outcome, partnerAdvice, partnerCards, sittingOut, type Session } from './session';
+import {
+  BID_WORDS, NUMBER_WORDS, RANK_SHORT, SUIT_WORDS, TRUMP_WORDS, aBid, bower, cardWords, isRed, list, plural, printedSuit,
+} from './words';
+
+export type Award = Parameters<typeof generateAwardCardHTML>[0];
+
+export interface Screen {
+  /** The finished trick is still on the table. */
+  holding: boolean;
+  /** Card tapped for passing or giving up, waiting for "confirm". */
+  picked: Card | null;
+  talk: Talk;
+  hint: Hint | null;
+  autoHints: boolean;
+  /** One-off message, such as why a card can't be played. */
+  notice: string | null;
+  awards: Award[] | null;
+  confirmingNew: boolean;
+}
+
+const nameOf = (s: Session, seat: number): string => (seat === s.me ? 'You' : esc(s.game.state.players[seat - 1]));
+/** "You lead" / "Gus leads". */
+const does = (s: Session, seat: number, verb: string): string => `${nameOf(s, seat)} ${verb}${seat === s.me ? '' : 's'}`;
+
+/**
+ * Suits are drawn, not typed: phones take ♥ and ♣ from different fonts, at very different sizes.
+ * In suit order (clubs, diamonds, spades, hearts), each filling the same 24-unit box.
+ */
+const SUIT_SHAPES = [
+  'M12 2a4.8 4.8 0 0 1 4.2 7.1 4.8 4.8 0 1 1-2.9 7.5c.2 2.2.9 4 2.2 5.4h-7c1.3-1.4 2-3.2 2.2-5.4a4.8 4.8 0 1 1-2.9-7.5A4.8 4.8 0 0 1 12 2z',
+  'M12 2l8 10-8 10-8-10z',
+  'M12 2c6.3 5.2 9.4 8.3 9.4 11.8a4.6 4.6 0 0 1-8.1 2.9c.2 2.1.9 3.9 2.2 5.3h-7c1.3-1.4 2-3.2 2.2-5.3a4.6 4.6 0 0 1-8.1-2.9C2.6 10.3 5.7 7.2 12 2z',
+  'M12 22C5.2 16.2 2 12.6 2 8.300A5.3 5.3 0 0 1 12 5.7 5.3 5.3 0 0 1 22 8.300C22 12.6 18.8 16.2 12 22z',
+];
+const suitSvg = (suit: number): string =>
+  `<svg class="pt-suit" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="${SUIT_SHAPES[suit]}"/></svg>`;
+
+function cardHtml(card: Card, trump: number | null, cls = '', attrs = ''): string {
+  const suit = printedSuit(card);
+  const b = bower(card, trump);
+  const tag = attrs.includes('data-do') ? 'button' : 'div';
+  const role = tag === 'div' ? 'role="img" ' : 'type="button" ';
+  return `<${tag} class="pc ${isRed(suit) ? 'red' : ''} ${cls}" ${role}aria-label="${cardWords(card, trump)}" ${attrs}>`
+    + `<b>${RANK_SHORT[card % 6]}</b>${suitSvg(suit)}${b ? `<small>${b}</small>` : ''}</${tag}>`;
+}
+
+/** Trump first, then suits with colors alternating, high to low. */
+export function sortHand(hand: Card[], trump: number | null): Card[] {
+  const t = trump ?? NO_TRUMP;
+  const order = [3, 0, 1, 2]; // hearts, clubs, diamonds, spades
+  const place = (c: Card) => (SUIT_OF[t][c] === trump ? -1 : order.indexOf(SUIT_OF[t][c]));
+  return [...hand].sort((a, b) => place(a) - place(b) || POWER[t][b] - POWER[t][a]);
+}
+
+/** What each seat has most recently said, worked out from the hand so it survives a reload. */
+export function saying(h: HandState): Record<number, { text: string; quiet?: boolean }> {
+  const said: Record<number, { text: string; quiet?: boolean }> = {};
+  if (h.trump === null) {
+    for (const b of h.bids) {
+      said[b.seat] = b.level === null ? { text: 'Pass', quiet: true } : { text: b.level >= 3 ? `${BID_WORDS[b.level]}!`.replace(/^./, c => c.toUpperCase()) : BID_WORDS[b.level] };
+    }
+    if (h.pepper) said[h.bidder] = { text: 'Takes pepper', quiet: true };
+    return said;
+  }
+  if (h.tricks.length > 0 || (h.play && h.trick.length > 0)) return said;
+  for (const t of h.talk) said[t.seat] = { text: say(t.talk) };
+  if (h.talk.length < 2) return said;
+  const defender = h.speakers.find(x => teamOf(x) !== teamOf(h.bidder)) ?? seatAfter(h.bidder, 1);
+  if (h.asked > 0) said[defender] = { text: `Give us ${NUMBER_WORDS[h.asked]}?` };
+  if (h.granted !== null) said[h.bidder] = { text: h.granted ? `OK, take ${NUMBER_WORDS[h.asked]}.` : 'No.' };
+  if (h.play !== null && !h.granted) said[defender] = { text: h.play ? 'We\'ll play.' : 'We fold.' };
+  return said;
+}
+
+const btn = (text: string, action: string, arg: string | number = '', cls = '', attrs = ''): string =>
+  `<button type="button" class="pt-btn ${cls}" data-do="${action}" data-arg="${arg}" ${attrs}>${text}</button>`;
+
+function seatHtml(s: Session, seat: number, where: 'left' | 'top' | 'right', turn: number | null): string {
+  const h = s.hand;
+  const said = saying(h)[seat];
+  const partnerSitsOut = h.play === true && h.bidder > 0 && seat === partnerOf(h.bidder) && turn !== seat && nextDecision(h)?.kind === 'card';
+  const open = seat === h.bidder ? partnerCards(s) : null;
+  const cards = open
+    ? `<div class="flex gap-1">${sortHand(open, h.trump).map(c => cardHtml(c, h.trump, 'small')).join('')}</div>`
+    : partnerSitsOut ? '<div class="pt-backs" aria-hidden="true"></div>'
+      : `<div class="pt-backs" role="img" aria-label="${plural(h.hands[seat - 1].length, 'card')}">${'<i></i>'.repeat(h.hands[seat - 1].length)}</div>`;
+  const speech = said ? `<span class="${said.quiet ? 'quiet' : ''}">${esc(said.text)}</span>`
+    : partnerSitsOut ? '<span class="quiet">Sitting out</span>' : '';
+  return `<div class="pt-seat ${where} ${turn === seat ? 'turn' : ''} ${partnerSitsOut ? 'out' : ''}">
+    <div class="pt-who"><span class="pt-name">${nameOf(s, seat)}</span>${h.dealer === seat ? '<span class="pt-dealer" title="Dealer">Dealer</span>' : ''}</div>
+    ${cards}<div class="pt-said">${speech}</div></div>`;
+}
+
+function tableHtml(s: Session, screen: Screen): string {
+  const h = s.hand;
+  const d = nextDecision(h);
+  const turn = screen.holding || !d ? null : d.seat;
+  const where = (seat: number) => ['bottom', 'left', 'top', 'right'][(seat - s.me + 4) % 4];
+  const last = h.tricks[h.tricks.length - 1];
+  const shown = h.trick.length > 0 ? h.trick : screen.holding && last ? last.cards : [];
+  const winner = screen.holding && last ? last.winner : null;
+  const trick = shown.map((p, i) => cardHtml(p.card, h.trump,
+    `at-${where(p.seat)} ${winner ? (p.seat === winner ? 'won' : 'lost') : ''} ${i === shown.length - 1 && !winner ? 'fresh' : ''}`)).join('');
+
+  const cap = (text: string) => text.replace(/^./, c => c.toUpperCase());
+  const contract = h.bidder === 0 ? '<strong>Bidding</strong>'
+    : `<span><strong>${h.pepper ? 'Pepper 4' : cap(BID_WORDS[h.level])}${h.trump === null ? '' : `, ${TRUMP_WORDS[h.trump]}`}</strong> (${nameOf(s, h.bidder)})</span>`;
+  const playing = h.play && (d === null || d.kind === 'card');
+  const taken = h.tricks.filter(t => t.winner !== h.bidder).length;
+  const tricks = playing ? `<span>Bidder <strong>${h.tricks.length - taken}</strong>, defenders <strong>${taken}</strong></span>`
+    : `<span>Hand ${handNumber(s)}${h.pepper ? ', pepper round' : ''}</span>`;
+  const mine = saying(h)[s.me];
+  return `<div class="pt-table" data-do="skip">
+    <div class="pt-info">${contract}${tricks}</div>
+    ${seatHtml(s, seatAfter(s.me, 1), 'left', turn)}
+    ${seatHtml(s, partnerOf(s.me), 'top', turn)}
+    ${seatHtml(s, seatAfter(s.me, 3), 'right', turn)}
+    <div class="pt-trick">${trick}${mine && shown.length === 0 && !(h.pepper && h.trump === null) ? `<div class="pt-said absolute bottom-0 inset-x-0"><span class="${mine.quiet ? 'quiet' : ''}">You: ${esc(mine.text)}</span></div>` : ''}</div>
+  </div>`;
+}
+
+function handHtml(s: Session, screen: Screen): string {
+  const h = s.hand;
+  const d = screen.holding || onlyMove(s) ? null : myDecision(s);
+  const view = myView(s);
+  // Point out the card I was just given, until the tricks start.
+  const gift = h.exchanged && h.tricks.length === 0 && h.trick.length === 0
+    ? (s.me === h.bidder ? view.passed : view.discarded) : null;
+  const tip = screen.hint && 'card' in screen.hint.action ? screen.hint.action.card : null;
+  return `<div class="pt-hand" role="group" aria-label="Your cards">${sortHand(view.hand, h.trump).map(c => {
+    const cls = [
+      d?.kind === 'card' && !d.cards.includes(c) ? 'no' : '', screen.picked === c ? 'picked' : '',
+      tip === c && screen.picked !== c ? 'tip' : '', gift === c ? 'gift' : ''].join(' ');
+    const usable = d && 'cards' in d;
+    return cardHtml(c, h.trump, cls, usable ? `data-do="card" data-arg="${c}"${d.cards.includes(c) ? '' : ' aria-disabled="true"'}` : '');
+  }).join('')}</div>`;
+}
+
+/** What everyone is waiting for when it isn't my turn. */
+function waiting(s: Session, d: Decision): string {
+  const h = s.hand;
+  const who = nameOf(s, d.seat);
+  if (d.seat === s.me) return d.kind === 'bid' ? 'Nothing beats a double moon, so you pass.' : 'You play your last card.';
+  switch (d.kind) {
+    case 'bid': return `${who} is thinking about a bid.`;
+    case 'trump': return `${who} is choosing trump.`;
+    case 'pass': return `${who} is choosing a card to pass.`;
+    case 'discard': return `${who} is choosing a card to give up.`;
+    case 'talk': return `${who} is counting stops.`;
+    case 'defend': case 'refused': return `${who} is deciding whether to play.`;
+    case 'grant': return `${who} is thinking it over.`;
+    case 'card': return h.trick.length === 0 ? `${who} is about to lead.` : `${who} is choosing a card.`;
+  }
+}
+
+function exchangeNote(s: Session): string {
+  const h = s.hand;
+  const v = myView(s);
+  if (!h.exchanged || h.tricks.length > 0) return '';
+  if (s.me === h.bidder) return `${nameOf(s, partnerOf(s.me))} passed you the ${cardWords(v.passed!, h.trump)}.`;
+  if (s.me === partnerOf(h.bidder)) return `${nameOf(s, h.bidder)} gave you the ${cardWords(v.discarded!, h.trump)}.`;
+  return '';
+}
+
+function decisionHtml(s: Session, d: Decision, screen: Screen): string {
+  const h = s.hand;
+  const tip = screen.hint?.action;
+  const t = (yes: boolean) => (yes ? 'tip' : '');
+  const ask = (q: string, sub = '') => `<p class="pt-ask">${q}</p>${sub ? `<p class="pt-sub">${sub}</p>` : ''}`;
+  const acts = (html: string) => `<div class="pt-acts">${html}</div>`;
+
+  switch (d.kind) {
+    case 'bid':
+      return ask('Your bid?') + acts(
+        btn('Pass', 'bid', '', `plain ${t(tip?.kind === 'bid' && tip.level === null)}`)
+        + d.levels.map(l => btn(BID_WORDS[l].replace(/^./, c => c.toUpperCase()), 'bid', l, t(tip?.kind === 'bid' && tip.level === l))).join(''));
+    case 'trump':
+      return ask(h.pepper ? 'You take pepper. What\'s trump?' : 'You won the bid. What\'s trump?') + acts(
+        [3, 0, 1, 2].map(x => btn(`${suitSvg(x)} ${SUIT_WORDS[x].replace(/^./, c => c.toUpperCase())}`, 'trump', x,
+          `suit ${isRed(x) ? 'red' : ''} ${t(tip?.kind === 'trump' && tip.trump === x)}`)).join('')
+        + btn('No trump', 'trump', NO_TRUMP, `suit ${t(tip?.kind === 'trump' && tip.trump === NO_TRUMP)}`));
+    case 'pass': case 'discard': {
+      const give = d.kind === 'pass';
+      const label = screen.picked === null ? 'Choose a card' : `${give ? 'Pass' : 'Give up'} the ${cardWords(screen.picked, h.trump)}`;
+      return ask(give ? `Pass a card to ${nameOf(s, h.bidder)}` : 'Give up a card',
+        give ? `${nameOf(s, h.bidder)} called ${TRUMP_WORDS[h.trump!]} and plays alone. You get one card back.`
+          : `${nameOf(s, partnerOf(s.me))} has chosen a card for you. You'll see it after you give one up.`)
+        + acts(btn(label, 'confirm', '', '', screen.picked === null ? 'disabled' : ''));
+    }
+    case 'talk': {
+      const parts: Array<[keyof Talk, string]> = [['on', 'On'], ['longOn', 'Long on'], ['off', 'Off'], ['longOff', 'Long off']];
+      const some = parts.some(([k]) => screen.talk[k] > 0);
+      const noTrump = h.trump === NO_TRUMP;
+      return ask('What stops do you have?', 'Tell your partner. The other team can hear you too.')
+        + `<div class="pt-talk">${parts.map(([k, label]) => `<button type="button" data-do="stop" data-arg="${k}" class="${screen.talk[k] ? 'some' : ''}"`
+          + ` aria-label="${label}: ${screen.talk[k]}. Tap to add one." ${noTrump && k.toLowerCase().includes('on') && k !== 'longOff' ? 'disabled style="opacity:.35"' : ''}>${label}<b>${screen.talk[k]}</b></button>`).join('')}</div>`
+        + acts((some ? btn('Clear', 'clear', '', 'plain') : '') + btn(`Say "${say(screen.talk)}"`, 'talk'));
+    }
+    case 'defend': {
+      const partner = nameOf(s, partnerOf(s.me));
+      const advice = partnerAdvice(s);
+      const opinion = advice?.kind !== 'defend' ? '' : advice.choice === 'play' ? 'I\'d play.' : advice.choice === 'fold' ? 'I\'d fold.' : `I'd ask for ${NUMBER_WORDS[advice.tricks!]}.`;
+      const is = (choice: string, n?: number) => t(tip?.kind === 'defend' && tip.choice === choice && tip.tricks === n);
+      return ask('Will your team play this hand?', `${partner} thinks: "${opinion}"`) + acts(
+        btn('Play', 'defend', 'play', is('play'))
+        + Array.from({ length: d.maxAsk }, (_, i) => btn(`Ask for ${NUMBER_WORDS[i + 1]}`, 'ask', i + 1, is('ask', i + 1))).join('')
+        + btn('Fold', 'defend', 'fold', `plain ${is('fold')}`));
+    }
+    case 'grant':
+      return ask(`They'll fold if you give them ${plural(d.tricks, 'trick')}`, `You'd score ${[4, 5][h.level]} and they'd score ${d.tricks}.`) + acts(
+        btn('Agree', 'grant', 'yes', t(tip?.kind === 'grant' && tip.yes)) + btn('Refuse', 'grant', 'no', `plain ${t(tip?.kind === 'grant' && !tip.yes)}`));
+    case 'refused':
+      return ask(`${nameOf(s, h.bidder)} said no. Play or fold?`) + acts(
+        btn('Play', 'refused', 'play', t(tip?.kind === 'refused' && tip.choice === 'play'))
+        + btn('Fold', 'refused', 'fold', `plain ${t(tip?.kind === 'refused' && tip.choice === 'fold')}`));
+    case 'card': {
+      if (h.trick.length === 0) return ask('Your lead', exchangeNote(s) || 'Play any card.');
+      const led = SUIT_OF[h.trump!][h.trick[0].card];
+      const must = d.cards.every(c => SUIT_OF[h.trump!][c] === led);
+      return ask('Your turn', must ? `Follow suit: play a ${SUIT_WORDS[led].slice(0, -1)}.` : `You have no ${SUIT_WORDS[led]}, so play anything.`);
+    }
+  }
+}
+
+function resultHtml(s: Session, screen: Screen): string {
+  const h = s.hand;
+  const o = outcome(s);
+  const over = s.game.isGameComplete();
+  let head = 'Everyone passed';
+  let sub = 'No points this time. The deal moves on.';
+  if (o.bidder > 0) {
+    const bid = h.pepper ? 'a 4' : aBid(h.level);
+    if (!h.play) {
+      head = `${o.bidder % 2 === s.me % 2 ? 'They' : 'You'} folded`;
+      sub = o.defenders > 0 ? `${does(s, o.bidder, 'get')} the bid and the defenders get ${plural(o.defenders, 'free trick')}.` : `${does(s, o.bidder, 'get')} the bid.`;
+    } else {
+      head = o.made ? `${nameOf(s, o.bidder)} made ${bid}` : `${nameOf(s, o.bidder)} ${s.me === o.bidder ? 'were' : 'was'} set on ${bid}`;
+      sub = o.defenders === 0 ? 'The defenders took no tricks, so they lose the value of the bid.' : `The defenders took ${plural(o.defenders, 'trick')}.`;
+    }
+  }
+  const signed = (n: number) => (n > 0 ? `+${n}` : n < 0 ? `−${-n}` : '0');
+  const points = o.bidder > 0 ? `<p class="pt-ask mt-1">Your team ${signed(o.us)}, their team ${signed(o.them)}</p>` : '';
+  if (!over) return `<p class="pt-ask text-lg">${head}</p><p class="pt-sub">${sub}</p>${points}<div class="pt-acts">${btn('Next hand', 'next')}</div>`;
+
+  const won = s.game.getWinner() === teamOf(s.me);
+  const [a, b] = s.game.getScores();
+  const [us, them] = teamOf(s.me) === 0 ? [a, b] : [b, a];
+  return `<p class="pt-ask text-2xl">${won ? `You win ${us} to ${them}!` : `They win ${them} to ${us}`}</p>
+    <p class="pt-sub">${head}. ${sub}</p>
+    <p class="pt-sub mt-1">${whoWasWho(s)}</p>
+    <div class="pt-acts">${btn('Play again', 'again')}${btn('Change the bots', 'setup', '', 'plain')}</div>
+    ${screen.awards?.length ? `<div class="pt-awards">${screen.awards.map(generateAwardCardHTML).join('')}</div>` : ''}`;
+}
+
+/** Reveals the bots after the game, which is when "surprise me" pays off. */
+const whoWasWho = (s: Session): string => list(s.bots.flatMap((b, i) => (
+  b ? [`${nameOf(s, i + 1)} was ${describePlayer(b)}`] : []))) + '.';
+
+function panelHtml(s: Session, screen: Screen): string {
+  const d = nextDecision(s.hand);
+  if (screen.confirmingNew) {
+    return `<p class="pt-ask">Start a new game?</p><p class="pt-sub">This one will be lost.</p>
+      <div class="pt-acts">${btn('Start over', 'setup')}${btn('Keep playing', 'keep', '', 'plain')}</div>`;
+  }
+  if (!d && !screen.holding) return resultHtml(s, screen);
+  const mine = screen.holding || onlyMove(s) ? null : myDecision(s);
+  if (mine) {
+    return `${decisionHtml(s, mine, screen)}
+      ${screen.notice ? `<p class="pt-hint" role="alert">${esc(screen.notice)}</p>` : ''}
+      ${screen.hint ? `<p class="pt-hint"><strong>Hint:</strong> ${esc(screen.hint.text)}</p>` : ''}
+      <div class="pt-foot">${screen.hint ? '' : '<button type="button" class="pt-link" data-do="hint">Give me a hint</button>'}
+        <label><input type="checkbox" data-do="auto-hints" ${screen.autoHints ? 'checked' : ''}> Hint every turn</label></div>`;
+  }
+  const last = s.hand.tricks[s.hand.tricks.length - 1];
+  const text = screen.holding && last ? `${does(s, last.winner, 'take')} the trick.` : waiting(s, d!);
+  const watching = sittingOut(s);
+  return `<p class="pt-ask">${text}</p>
+    ${watching ? `<p class="pt-sub">You're sitting out, so you can see ${nameOf(s, s.hand.bidder)}'s cards.</p><div class="pt-acts">${btn('Skip to the result', 'finish', '', 'plain')}</div>`
+    : `<p class="pt-sub">${exchangeNote(s)}</p>`}`;
+}
+
+export function gameHtml(s: Session, screen: Screen): string {
+  const [a, b] = s.game.getScores();
+  const [us, them] = teamOf(s.me) === 0 ? [a, b] : [b, a];
+  const teams = s.game.state.teams;
+  const over = !nextDecision(s.hand) && s.game.isGameComplete() && !screen.holding;
+  return `<div class="pt">
+    <div class="pt-bar">
+      <div class="pt-scores">
+        <div class="pt-score us"><span>${esc(teams[teamOf(s.me)])}</span><b>${us}</b></div>
+        <div class="pt-score"><span>${esc(teams[1 - teamOf(s.me)])}</span><b>${them}</b></div>
+      </div>
+      <button type="button" class="pt-menu" data-do="new">New game</button>
+    </div>
+    <div class="pt-play ${over ? 'over' : ''}">
+      ${over ? '' : tableHtml(s, screen)}
+      ${over ? '' : handHtml(s, screen)}
+      <div class="pt-panel" aria-live="polite">${panelHtml(s, screen)}</div>
+    </div>
+  </div>`;
+}

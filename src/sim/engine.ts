@@ -5,104 +5,33 @@
 // rotation and game end are the app's own code and the output is exactly what the app would store.
 
 import { GameManager, calculateScore, isPepperRound } from '../lib/gameState';
-import { HAND_SIZE, TRUMPS, deal, type Card, type Rng } from './cards';
-import { heuristicPlayer, playOut, type CardPlayer } from './cardplay';
-import { chooseDiscard, choosePass, handTricks } from './evaluate';
-import {
-  LEVELS, announcedStops, bestTrump, chooseBid, jitter, negotiate,
-  type Call, type Personality, type Settlement, type Strategy,
-} from './strategy';
+import { deal, type Card, type Rng } from './cards';
+import { decide, type Bot, type Plans } from './bots';
+import { act, handCode, nextDecision, startHand, teamOf, viewFor, type HandState } from './hand';
 
-export interface Bot {
-  strategy: Strategy;
-  personality: Personality;
-  cards?: CardPlayer;
-}
+export type { Bot };
 
-/** Everything that happened on a hand; `code` is the app's encoding. */
+/** A finished hand; `code` is the app's encoding. */
 export interface HandRecord {
   code: string;
-  dealer: number;
   /** Seat 1-4, or 0 for a throw-in. */
   bidder: number;
   level: number;
   trump: number;
-  /** Bidder's valuation before and after the exchange, and the defenders' announced stops. */
-  dealtValue: number;
-  heldValue: number;
-  stops: number;
-  settlement: Settlement | null;
+  state: HandState;
 }
 
-const teamOf = (seat: number): number => (seat - 1) % 2;
-const seatAfter = (seat: number, n: number): number => ((seat - 1 + n) % 4) + 1;
-
+/** Play one hand with a bot in every seat. */
 export function playHand(
   bots: Bot[], dealer: number, handIndex: number, scores: [number, number], rng: Rng,
   hands: Card[][] = deal(rng),
 ): HandRecord {
-  const pepper = isPepperRound(handIndex);
-  let bidder = 0;
-  let call: Call | null = null;
-
-  if (pepper) {
-    bidder = seatAfter(dealer, 1);
-    const bot = bots[bidder - 1];
-    call = { level: 0, trump: bestTrump(hands[bidder - 1], bot.strategy, bot.personality, rng).trump };
-  } else {
-    for (let i = 1; i <= 4; i++) {
-      const seat = seatAfter(dealer, i);
-      const bot = bots[seat - 1];
-      const us = teamOf(seat);
-      const bid = chooseBid(
-        hands[seat - 1], call ? call.level : -1, bidder > 0 && teamOf(bidder) === us,
-        { us: scores[us], them: scores[1 - us] }, bot.strategy, bot.personality, rng,
-      );
-      if (bid) { call = bid; bidder = seat; }
-    }
+  const state = startHand(dealer, isPepperRound(handIndex), hands);
+  const plans: Plans = {};
+  for (let d = nextDecision(state); d; d = nextDecision(state)) {
+    act(state, decide(d, viewFor(state, d.seat), bots[d.seat - 1], scores, rng, plans));
   }
-  if (!call) {
-    return {
-      code: `${dealer}0`, dealer, bidder: 0, level: -1, trump: -1,
-      dealtValue: 0, heldValue: 0, stops: 0, settlement: null,
-    };
-  }
-
-  const { level, trump } = call;
-  const bot = bots[bidder - 1];
-  const left = seatAfter(bidder, 1);
-  const right = seatAfter(bidder, 3);
-  let held = hands[bidder - 1];
-  let discard: Card | null = null;
-  const dealtValue = handTricks(held, trump, false);
-  if (LEVELS[level] !== 'D') {
-    discard = chooseDiscard(held, trump);
-    const gift = choosePass(hands[seatAfter(bidder, 2) - 1], trump);
-    held = held.filter(c => c !== discard).concat(gift);
-  }
-
-  const heldValue = handTricks(held, trump, true);
-  const combined = [left, right].reduce((sum, s) =>
-    sum + announcedStops(hands[s - 1], trump, bots[s - 1].personality, rng), 0);
-  const them = teamOf(bidder);
-  const settlement = negotiate(
-    level, trump, combined, heldValue - bot.personality.generosity + jitter(bot.personality.noise, rng),
-    { us: scores[1 - them], them: scores[them] }, bots[left - 1].strategy, bot.strategy,
-  );
-
-  let tricks = settlement.free;
-  if (settlement.play) {
-    tricks = playOut(
-      [held, hands[left - 1], hands[right - 1]], trump, discard,
-      [bidder, left, right].map(s => bots[s - 1].cards ?? heuristicPlayer) as [CardPlayer, CardPlayer, CardPlayer],
-    ).defenderTricks;
-  }
-  if (tricks < 0 || tricks > HAND_SIZE) throw new Error(`Impossible trick count ${tricks}`);
-  const bidChar = pepper ? 'P' : LEVELS[level];
-  return {
-    code: `${dealer}${bidder}${bidChar}${TRUMPS[trump]}${settlement.play ? 'P' : 'F'}${tricks}`,
-    dealer, bidder, level, trump, dealtValue, heldValue, stops: combined, settlement,
-  };
+  return { code: handCode(state), bidder: state.bidder, level: state.level, trump: state.trump ?? -1, state };
 }
 
 /** Feed one completed hand to the manager the way the UI does, a part at a time. */
