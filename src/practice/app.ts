@@ -41,6 +41,19 @@ function countUp(el: HTMLElement): void {
   step();
 }
 
+// The end screen is large, so it's split out of the main bundle. Fetched when a game starts rather than when it
+// ends: each deploy replaces the file, so a page opened before one could no longer get it. A failed load is not
+// kept, so the next call retries.
+const importFinale = () => import('./finale');
+let finaleModule: ReturnType<typeof importFinale> | null = null;
+function loadFinale() {
+  finaleModule ??= importFinale().catch(error => {
+    finaleModule = null;
+    throw error;
+  });
+  return finaleModule;
+}
+
 export function startPractice(): void {
   const start = document.getElementById('practice-start');
   const root = document.getElementById('practice-game');
@@ -161,6 +174,7 @@ export function startPractice(): void {
   };
 
   const begin = (session: Session, fresh = true) => {
+    loadFinale().catch(() => { /* retried when the game ends */ });
     s = session;
     played = false;
     Object.assign(screen, { holding: false, talk: { ...NOTHING }, hint: null, notice: null, confirmingNew: false, settling: false, dealing: false, peeked: false, moved: null, just: null, report: null, review: null });
@@ -171,11 +185,11 @@ export function startPractice(): void {
     carryOn();
   };
 
-  /** The end of the game, over everything. The code for it is large, so it loads only now. */
+  /** The end of the game, over everything. */
   const showFinale = async (celebrate: boolean) => {
     const ended = s;
     try {
-      const { finaleHtml, rain } = await import('./finale');
+      const { finaleHtml, rain } = await loadFinale();
       // Unless I've gone on to something else.
       if (s !== ended || root.hidden || screen.review?.open || screen.confirmingNew || finale.open) return;
       finale.innerHTML = finaleHtml(s);

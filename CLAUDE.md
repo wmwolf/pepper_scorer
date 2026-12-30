@@ -92,7 +92,7 @@ One person against three bots. Local only: never import Firebase or `game.ts` he
   in the chance of winning the game), never for a choice a hint suggested: keep it rare, or people will stop reading it.
 - Every redraw rebuilds the page, so an effect that plays once is keyed to `screen.moved` or `screen.just`, which `draw` clears.
   Effects are CSS, fit inside the existing pauses and never delay a tap; with reduced motion they don't run at all.
-- The end screen (`finale.ts`, a `<dialog>` outside the redrawn page, loaded only when needed) opens a moment after the last hand: confetti
+- The end screen (`finale.ts`, a `<dialog>` outside the redrawn page, downloaded when a game starts so a deploy mid-game can't break it) opens a moment after the last hand: confetti
   (`src/lib/confetti.ts`, shared with the scorer) or rain. `session.tricks` counts each seat's tricks for it; null in older saved games.
   After about one win in four it asks for pizza (`asksForPizza`; the button is `src/lib/support.ts`, shared with the scorer).
 - "This looks wrong" (`report.ts`, under the "..." in the panel) copies the hand for debugging. It's temporary; the top of that file says what to remove.
