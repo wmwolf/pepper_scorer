@@ -11,7 +11,7 @@ import {
   act, defendersOf, handCode, nextDecision, partnerOf, startHand, viewFor, type Action, type Decision, type HandState,
 } from '@/sim/hand';
 import { PERSONALITIES } from '@/sim/personalities';
-import { STEADY, TUNED } from '@/sim/strategy';
+import { STEADY, TUNED, callsBluff } from '@/sim/strategy';
 import { NOTHING, announce, hear, say, type Talk } from '@/sim/talk';
 
 const [C, S, H, N] = [0, 2, 3, 4];
@@ -159,6 +159,35 @@ describe('step-by-step hand', () => {
 });
 
 describe('negotiation', () => {
+  it('has some bots stay after a refusal, so that refusing is never quite safe', () => {
+    const [cautious, bold] = [0.15, 0.5].map(calls => ({ ...STEADY, calls }));
+    expect(callsBluff(0, 1.25, bold!)).toBe(0.5);
+    expect(callsBluff(0, 1.25, bold!)).toBeGreaterThan(callsBluff(0, 1.25, cautious!));
+    expect(callsBluff(0, 0.5, bold!)).toBeLessThan(callsBluff(0, 1, bold!));
+    expect(callsBluff(1, 1, bold!)).toBeLessThan(callsBluff(0, 1, bold!)); // it costs more on a 5
+    expect(callsBluff(0, 1.25, STEADY)).toBe(0); // hints and the award simulator
+
+    /** How often a team of these is refused for the last time, and stays. */
+    const stays = (calls: number): number => {
+      const rng = seededRng(5);
+      const bot = { strategy: TUNED, personality: { ...STEADY, calls } };
+      let refused = 0;
+      let stayed = 0;
+      for (let n = 0; n < 1500; n++) {
+        const h = startHand(1 + (n % 4), false, deal(rng), [1, 2, 3, 4]);
+        for (let d = nextDecision(h); d && d.kind !== 'card'; d = nextDecision(h)) {
+          const a = decide(d, viewFor(h, d.seat), bot, [10, 10], rng, {});
+          if (a.kind === 'refused' && a.choice !== 'ask') { refused++; stayed += +(a.choice === 'play'); }
+          act(h, a);
+        }
+      }
+      return stayed / refused;
+    };
+    expect(stays(0)).toBe(0);
+    expect(stays(0.5)).toBeGreaterThan(0.1);
+    expect(stays(0.5)).toBeLessThan(0.5);
+  });
+
   const asking = (level: number) => {
     const s = startHand(4, false, deal(seededRng(2)));
     act(s, { kind: 'bid', level });

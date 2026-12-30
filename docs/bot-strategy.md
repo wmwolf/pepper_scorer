@@ -62,6 +62,22 @@ These are regression fits, rounded. Before the exchange they explain about a thi
 tricks; most of the rest is partner's card and where the opponents' cards lie. With the final six they
 explain about two thirds.
 
+### After a refusal
+
+Folding is right on average: from 164,000 refusals at 10-10, staying cost 0.7-2.2 points on a 4 and 2.2-3.6 on a 5. But if nobody
+ever stays, a bidder can refuse on any hand for free. So the bots in practice mode stay some of the time (`calls` in `table.ts`,
+`callsBluff`): with 1¼ stops on a 4, 15% (cautious), 30% (balanced, moon chaser) or 50% (aggressive, stubborn), less with
+fewer stops, and half as often on a 5. Hints and the award simulator never do.
+
+What a bidder nets by refusing a request for two on a 4, by how many tricks their final hand is worth (agreeing nets 2):
+
+| Holds | Nobody stays | 30% | 50% | Set at 30% |
+| :-- | --: | --: | --: | --: |
+| under 3 | 4 | 2.0 | 0.8 | 17% |
+| 3.5 | 4 | 2.9 | 2.1 | 8% |
+| 4 | 4 | 3.6 | 3.3 | 2% |
+| 5 or more | 4 | 4.5 | 4.8 | 0% |
+
 ### Bidding
 
 | Bid | Minimum, trump suit | Judged on |

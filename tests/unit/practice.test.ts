@@ -126,7 +126,7 @@ describe('practice game', () => {
       for (const holding of [false, s.hand.tricks.length > 0 && s.hand.trick.length === 0]) {
         const screen: Screen = {
           holding, talk: NOTHING, hint: null, autoHints: false, newestFirst: false, notice: null, confirmingNew: false,
-          settling: false, peeked: false, moved: null, just: null, report: null, review: null,
+          settling: false, dealing: false, peeked: false, moved: null, just: null, report: null, review: null,
         };
         const html = gameHtml(s, screen);
         expect(html).not.toMatch(/undefined|NaN|null|\[object/);
@@ -135,10 +135,28 @@ describe('practice game', () => {
     });
   }, 30000);
 
+  it('deals three at a time, twice round, from the dealer\'s left', () => {
+    const s = newSession(seededRng(12));
+    const screen: Screen = {
+      holding: false, talk: NOTHING, hint: null, autoHints: false, newestFirst: false, notice: null, confirmingNew: false,
+      settling: false, dealing: true, peeked: false, moved: null, just: 'deal', report: null, review: null,
+    };
+    const html = gameHtml(s, screen);
+    const where = (seat: number) => ['bottom', 'left', 'top', 'right'][(seat - s.me + 4) % 4];
+    const order = [...html.matchAll(/class="to-(\w+)" style="--n: \d">(<i><\/i>){3}</g)].map(m => m[1]);
+    const round = [1, 2, 3, 4].map(n => where((s.hand.dealer + n - 1) % 4 + 1));
+    expect(order).toEqual([...round, ...round]);
+    expect(order[3]).toBe(where(s.hand.dealer));
+    expect(html.match(/pc back/g)).toHaveLength(6); // nobody sees a card yet
+    expect(html).not.toContain('data-do="bid"');
+    expect(html).not.toMatch(/Takes pepper|pt-chip/);
+    expect(gameHtml(s, { ...screen, just: null })).not.toContain('pt-deal '); // a redraw doesn't deal again
+  });
+
   it('keeps my cards face down until I need them, and shows who won the bid', () => {
     const screen: Screen = {
       holding: false, talk: NOTHING, hint: null, autoHints: false, newestFirst: false, notice: null, confirmingNew: false,
-      settling: false, peeked: false, moved: null, just: null, report: null, review: null,
+      settling: false, dealing: false, peeked: false, moved: null, just: null, report: null, review: null,
     };
     let down = 0;
     playThrough(5, s => {
@@ -165,7 +183,7 @@ describe('practice game', () => {
   it('counts scores up from what they were, once, and picks up only a finished trick', () => {
     const quiet: Screen = {
       holding: false, talk: NOTHING, hint: null, autoHints: false, newestFirst: false, notice: null, confirmingNew: false,
-      settling: false, peeked: false, moved: null, just: null, report: null, review: null,
+      settling: false, dealing: false, peeked: false, moved: null, just: null, report: null, review: null,
     };
     let counted = 0;
     playThrough(5, s => {

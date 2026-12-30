@@ -106,6 +106,19 @@
 .pt-table:has(.pt-open) .pt-pickup.to-top { --to: 0 -10%; }
 @keyframes pt-pickup { from { opacity: 1; } to { opacity: 0; translate: var(--to); scale: .45; } }
 
+/* The deal: eight packets of three, a beat apart. Each player's cards show up as their packet lands. */
+.pt { --beat: .13s; --fly: .26s; }
+.pt-deal > div { position: absolute; z-index: 2; display: flex; translate: -50% -50%; opacity: 0; pointer-events: none; animation: pt-deal var(--fly) ease-out calc(var(--n) * var(--beat)); }
+.pt-deal i { flex: none; width: 1.4rem; height: 1.95rem; margin-left: -.85rem; border-radius: .2rem; background: #1e40af; border: 1px solid #fff; transform-origin: 50% 100%; }
+.pt-deal i:first-child { margin-left: 0; }
+.pt-deal i:nth-child(1) { rotate: -14deg; } .pt-deal i:nth-child(3) { rotate: 14deg; }
+.from-left { --x0: 14%; --y0: 52%; } .from-top { --x0: 50%; --y0: 22%; } .from-right { --x0: 86%; --y0: 52%; } .from-bottom { --x0: 50%; --y0: 92%; }
+.to-left { --x: 14%; --y: 52%; } .to-top { --x: 50%; --y: 22%; } .to-right { --x: 86%; --y: 52%; } .to-bottom { --x: 50%; --y: 112%; }
+@keyframes pt-deal { from { left: var(--x0); top: var(--y0); opacity: 1; } 80% { opacity: 1; } to { left: var(--x); top: var(--y); opacity: 0; } }
+[data-dealt] > * { animation: pt-land .12s ease-out calc(var(--turn) * var(--beat) + var(--fly) * .75) backwards; }
+[data-dealt] > :nth-child(n + 4) { animation-delay: calc((var(--turn) + 4) * var(--beat) + var(--fly) * .75); }
+@keyframes pt-land { from { opacity: 0; } }
+
 /* A card */
 .pc {
   position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; flex: none;

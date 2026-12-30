@@ -19,7 +19,7 @@ import { SUIT_WORDS } from './words';
 const HINTS_KEY = 'practiceHints';
 const BOTS_KEY = 'practiceBots';
 /** Milliseconds: long enough to follow, short enough not to drag. Tapping the table skips a wait. */
-const PACE = { card: 750, talk: 2000, bid: 2000, other: 1500, trick: 1600, settle: 1600, finale: 2200 };
+const PACE = { card: 750, talk: 2000, bid: 2000, other: 1500, trick: 1600, settle: 1600, finale: 2200, deal: 1450 };
 
 /** Storage can be full or blocked (private browsing); the game should carry on without it. */
 const store = {
@@ -56,7 +56,7 @@ export function startPractice(): void {
   let played = false;
   const screen: Screen = {
     holding: false, talk: { ...NOTHING }, hint: null, autoHints: store.get(HINTS_KEY) === 'on', newestFirst: store.get(NEWEST_FIRST_KEY) === 'true',
-    notice: null, confirmingNew: false, settling: false, peeked: false, moved: null, just: null, report: null, review: null,
+    notice: null, confirmingNew: false, settling: false, dealing: false, peeked: false, moved: null, just: null, report: null, review: null,
   };
 
   const draw = () => {
@@ -87,6 +87,12 @@ export function startPractice(): void {
       store.set(SAVE_KEY, save(s));
       draw();
       wait(PACE.trick, () => { screen.holding = false; screen.just = 'trick'; carryOn(); });
+      return;
+    }
+    if (screen.dealing) {
+      store.set(SAVE_KEY, save(s));
+      draw();
+      wait(PACE.deal, () => { screen.dealing = false; carryOn(); });
       return;
     }
     if (screen.settling) {
@@ -148,10 +154,17 @@ export function startPractice(): void {
     }
   };
 
-  const begin = (session: Session) => {
+  /** Show the next hand being dealt. Without motion there's nothing to wait for. */
+  const showDeal = () => {
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    Object.assign(screen, { dealing: true, just: 'deal' });
+  };
+
+  const begin = (session: Session, fresh = true) => {
     s = session;
     played = false;
-    Object.assign(screen, { holding: false, talk: { ...NOTHING }, hint: null, notice: null, confirmingNew: false, settling: false, peeked: false, moved: null, just: null, report: null, review: null });
+    Object.assign(screen, { holding: false, talk: { ...NOTHING }, hint: null, notice: null, confirmingNew: false, settling: false, dealing: false, peeked: false, moved: null, just: null, report: null, review: null });
+    if (fresh) showDeal();
     start.hidden = true;
     root.hidden = false;
     for (const b of newButtons) b.classList.remove('hidden');
@@ -255,7 +268,7 @@ export function startPractice(): void {
       case 'card': if (!screen.holding && !screen.confirmingNew) tapCard(Number(arg)); return;
       case 'more': screen.report = screen.report ? null : 'menu'; draw(); return;
       case 'report': void copyReport(); return;
-      case 'next': dealNext(s); Object.assign(screen, { peeked: false, report: null, review: null }); carryOn(); return;
+      case 'next': dealNext(s); Object.assign(screen, { peeked: false, report: null, review: null }); showDeal(); carryOn(); return;
       case 'review': case 'step':
         lookOver();
         if (!screen.review) return;
@@ -356,6 +369,6 @@ export function startPractice(): void {
   });
 
   const saved = restore(store.get(SAVE_KEY));
-  if (saved) begin(saved);
+  if (saved) begin(saved, false);
   else setUp();
 }
