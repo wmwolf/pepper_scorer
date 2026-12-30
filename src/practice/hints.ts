@@ -169,9 +169,9 @@ function reason(action: Action, d: Decision, view: SeatView, scores: readonly [n
         return 'Play. Between you, you have enough stops to expect a trick, and maybe to set them.';
       }
       if (action.choice === 'ask') {
-        return `Ask for ${NUMBER_WORDS[action.tricks ?? 1]}. You have some help between you, but not enough to rely on. Free tricks are points without the risk.`;
+        return `Ask for ${NUMBER_WORDS[action.tricks ?? 1]}. ${shortOfStops(view) || 'You have some help between you, but not enough to rely on.'} Free tricks are points without the risk.`;
       }
-      return `Fold. You don't have enough stops between you. If you play and take no tricks, you lose ${BID_POINTS[level]}.`;
+      return `Fold. ${shortOfStops(view) || 'You don\'t have enough stops between you.'} If you play and take no tricks, you lose ${BID_POINTS[level]}.`;
     }
     case 'grant': {
       const asked = d.kind === 'grant' ? d.tricks : 1;
@@ -193,6 +193,18 @@ function reason(action: Action, d: Decision, view: SeatView, scores: readonly [n
     }
     default: return '';
   }
+}
+
+/** Why two or more stops still aren't enough to stay on, when it isn't just the number. Otherwise empty. */
+function shortOfStops(view: SeatView): string {
+  const talks = view.talk.map(t => t.talk);
+  if (talks.reduce((n, t) => n + t.off + t.longOff, 0) < 2) return '';
+  if (view.trump === NO_TRUMP) {
+    const kings = bySuit(view.hand, NO_TRUMP).filter(s => s[0] === KING && s.length === 2).length;
+    if (kings > 1) return 'Each of your kings needs its guard, and you can\'t keep them all while the bidder runs a suit.';
+    return kings === 1 ? 'A guarded king isn\'t as good a stop as an ace: you have to keep its guard, and the ace can still beat it.' : '';
+  }
+  return talks.every(t => t.on + t.longOn === 0) ? 'You have stops in the side suits but none in trump, and the bidder can trump those.' : '';
 }
 
 /** Why the longest suit isn't the call: a learner sees four hearts and wonders. Empty when it doesn't apply. */

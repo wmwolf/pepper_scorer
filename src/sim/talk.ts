@@ -65,11 +65,38 @@ export function announce(hand: Card[], trump: number, reach = 0): Talk {
   return talk;
 }
 
-/** What partner takes it to be worth, in stops. */
+/**
+ * What partner takes it to be worth, in stops. In no trump, stops crowded into one hand are worth less: while the
+ * bidder runs a suit, that player has to throw some away.
+ */
 export function hear(talk: Talk, trump: number): number {
   return trump === NO_TRUMP
-    ? talk.off + 0.5 * talk.longOff
+    ? talk.off + 0.5 * talk.longOff - 0.25 * Math.max(0, talk.off + talk.longOff - 1)
     : 1.5 * talk.on + 0.5 * talk.longOn + 0.5 * talk.off + 0.25 * talk.longOff;
+}
+
+/**
+ * What my own hand is worth in no trump, where I can see what the stops are. An ace is a stop whatever happens. A king
+ * needs a guard kept with it, so it counts for less, and each further king for less still.
+ */
+export function ownStops(hand: Card[]): number {
+  let total = 0;
+  let kings = 0;
+  for (const suit of bySuit(hand, NO_TRUMP)) {
+    const sure = confidence(suit, NT_ACE, NT_KING, NT_QUEEN);
+    if (sure >= PLAIN) total += suit[0] === ACE ? 1 : 0.7 - 0.2 * Math.min(1, kings++);
+    else if (sure >= LONG) total += 0.5;
+  }
+  return total;
+}
+
+/** The most that side stops count for against a trump suit. The bidder can ruff, so without a hope in trump, more of them hardly help. */
+const SIDE_ONLY = 1.75;
+
+/** Both defenders' stops, added up. */
+export function combined(talks: Talk[], trump: number): number {
+  const total = talks.reduce((sum, t) => sum + hear(t, trump), 0);
+  return trump !== NO_TRUMP && talks.every(t => t.on + t.longOn === 0) ? Math.min(SIDE_ONLY, total) : total;
 }
 
 /** "One on and one long off." */

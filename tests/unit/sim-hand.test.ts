@@ -12,7 +12,7 @@ import {
 } from '@/sim/hand';
 import { PERSONALITIES } from '@/sim/personalities';
 import { STEADY, TUNED, callsBluff, defend } from '@/sim/strategy';
-import { NOTHING, announce, hear, say, type Talk } from '@/sim/talk';
+import { NOTHING, announce, combined, hear, ownStops, say, type Talk } from '@/sim/talk';
 
 const [C, S, H, N] = [0, 2, 3, 4];
 
@@ -165,6 +165,28 @@ describe('negotiation', () => {
       expect(defend(1, trump, 1.5, { us: 10, them: 10 }, TUNED)).toEqual({ choice: 'ask', tricks: 1 });
       for (const level of [0, 1]) expect(defend(level, trump, 2, { us: 10, them: 10 }, TUNED)).toEqual({ choice: 'play' });
     }
+  });
+
+  it('counts crowded stops for less in no trump, and side stops only so far against a suit', () => {
+    const stops = (off: number, longOn = 0): Talk => ({ ...NOTHING, off, longOn });
+    const settle = (level: number, trump: number, a: Talk, b: Talk) => defend(level, trump, combined([a, b], trump), { us: 10, them: 10 }, TUNED).choice;
+    // In no trump, one player with two will have to throw one away.
+    expect(combined([stops(1), stops(1)], N)).toBeGreaterThan(combined([stops(2), stops(0)], N));
+    expect(settle(2, N, stops(1), stops(1))).toBe('play');
+    expect(settle(2, N, stops(2), stops(0))).toBe('fold');
+    // The bidder can trump side suits, however many are stopped. A chance in trump changes that.
+    expect(settle(1, H, stops(3), stops(2))).toBe('ask');
+    expect(settle(1, H, stops(2, 1), stops(1))).toBe('play');
+  });
+
+  it('trusts its own aces more than its own guarded kings in no trump', () => {
+    const own = (cards: string) => ownStops(parseHand(cards));
+    expect(own('AS AH 10D 9D 10C 9C')).toBe(2);
+    expect(own('AS KH 9H 10D 9D 9C')).toBeCloseTo(1.7);
+    expect(own('AS AH 10D 9D 10C 9C')).toBeGreaterThanOrEqual(TUNED.stayNoTrump[1]!);
+    // Three guarded kings: there's no keeping them all.
+    expect(own('KS 9S KH 9H KD 9D')).toBeLessThan(TUNED.stayNoTrump[1]!);
+    expect(own('KS QS JS 10S 9S 9D')).toBe(0);
   });
 
   it('has some bots stay after a refusal, so that refusing is never quite safe', () => {
