@@ -66,17 +66,17 @@ explain about two thirds.
 
 Folding is right on average: from 164,000 refusals at 10-10, staying cost 0.7-2.2 points on a 4 and 2.2-3.6 on a 5. But if nobody
 ever stays, a bidder can refuse on any hand for free. So the bots in practice mode stay some of the time (`calls` in `table.ts`,
-`callsBluff`): with 1¼ stops on a 4, 15% (cautious), 30% (balanced, moon chaser) or 50% (aggressive, stubborn), less with
+`callsBluff`): with 1¾ stops on a 4, 15% (cautious), 30% (balanced, moon chaser) or 40% (aggressive, stubborn), less with
 fewer stops, and half as often on a 5. Hints and the award simulator never do.
 
 What a bidder nets by refusing a request for two on a 4, by how many tricks their final hand is worth (agreeing nets 2):
 
-| Holds | Nobody stays | 30% | 50% | Set at 30% |
-| :-- | --: | --: | --: | --: |
-| under 3 | 4 | 2.0 | 0.8 | 17% |
-| 3.5 | 4 | 2.9 | 2.1 | 8% |
-| 4 | 4 | 3.6 | 3.3 | 2% |
-| 5 or more | 4 | 4.5 | 4.8 | 0% |
+| Holds | Nobody stays | 30% | Set at 30% |
+| :-- | --: | --: | --: |
+| under 3 | 4 | 2.3 | 14% |
+| 3.5 | 4 | 2.7 | 10% |
+| 4 | 4 | 3.6 | 2% |
+| 5 or more | 4 | 4.4 | 0% |
 
 ### Bidding
 
@@ -242,20 +242,20 @@ Side stops are worth much less, because the bidder ruffs: about 0.36 tricks for 
 
 | Against | Play with | Otherwise |
 | :-- | --: | :-- |
-| 4 | 1.5 | 1: ask for two, then one if refused, then fold. 0.5: ask for one, then fold. |
-| 5 | 1.5 | 0.5 or more: ask for one, fold if refused |
+| 4 | 2 | 1 or more: ask for two, then one if refused, then fold. 0.5: ask for one, then fold. |
+| 5 | 2 | 0.5 or more: ask for one, fold if refused |
 | 6 | 1.5 (2.5 against no trump) | fold |
 | Moon | 1.5 (2.5 against no trump) | fold |
 | Double moon | 1.5 (2.5 against no trump) | fold |
 
-Average net points for defenders who **play**, against a trump suit (folding costs exactly the bid):
+What staying gains over folding, without a sure stop in trump (at 10-10, about 850,000 hands):
 
-| Stops | 4 (fold: -4) | 5 (fold: -5) | 6 (fold: -6) | Moon (fold: -7) |
-| --: | --: | --: | --: | --: |
-| 0.5 | -4.6 | -7.4 | -7.3 | -13.0 |
-| 1 | -3.8 | -5.7 | -2.9 | -9.2 |
-| 1.5 | -1.6 | -0.5 | +5.5 | +7.6 |
-| 2 | 0.0 | +1.7 | +7.5 | +14.0 |
+| Stops | 4, suit | 4, no trump | 5, suit | 5, no trump | 6, suit | 6, no trump |
+| --: | --: | --: | --: | --: | --: | --: |
+| 1 | -1.2 | -1.3 | -2.7 | -2.3 | +0.3 | -3.0 |
+| 1.5 | -0.5 | -0.5 | -1.6 | -1.3 | +2.1 | -1.5 |
+| 2 | +0.2 | +0.9 | -0.4 | +0.7 | +3.9 | +0.5 |
+| 2.5 | +0.7 | +1.7 | +0.6 | +2.0 | +5.6 | +1.5 |
 
 Bidders grant two tricks when their final hand is worth 4 or less, and one trick at 4.25 or less.
 
@@ -294,6 +294,7 @@ swapped. Each round's win rate is against the round before, so they don't add up
 | 13 | Refused two meant play or fold; guarded kings called long (Bill) | Ask for one next, new talk and stay thresholds | 49.6% (kept: it's how people play) |
 | 14 | Card play, from Bill's description of his own (below) | New leads, trumping in low, guarding only live stops | 51.5% |
 | 15 | Moons with losers; late scores treated all alike (Bill's catches) | "Near the end of the game", above | 50.5% (51.1% from late scores) |
+| 16 | Defenders stayed and went set too often (Bill's catch) | Stay on a 4 or 5 with 2 stops, not 1.5 | 51.3% |
 
 The result beats the round 0 guess in **about two games out of three**. Further single changes to the
 thresholds all came out neutral (within 0.3 points) or worse.
@@ -385,8 +386,8 @@ their cards; measured with balanced styles, both partners at the same level:
 Regular bots also bid a tenth of a trick lower: whoever overrates their hand wins the auction, so a poor judge should hold back.
 They go set on 23% of bids, down from 32% before round 12.
 
-Style matters less. Regular teams of each style against a balanced one win: stubborn 49%, moon chaser 47%,
-wildcard 46%, cautious 35%, aggressive 47% (all ± 1).
+Style matters less. Regular teams of each style against a balanced one win: stubborn 50%, moon chaser 50%,
+wildcard 47%, cautious 33%, aggressive 53% (all ± 1).
 
 ## What it says about the awards
 

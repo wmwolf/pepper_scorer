@@ -14,7 +14,7 @@ export const PERSONALITIES: Record<string, Personality> = {
   moonshooter: person('moonshooter', 0.35, { moons: 0.4 }),
   notrumper: person('notrumper', 0.35, { noTrump: 0.6 }),
   spiteful: person('spiteful', 0.35, { spite: 0.5 }),
-  stubborn: person('stubborn', 0.35, { defending: 0.8, generosity: -0.3 }),
+  stubborn: person('stubborn', 0.35, { defending: 0.5, generosity: -0.3 }),
   novice: person('novice', 0.7, { bidding: -0.4, defending: -0.4, generosity: 0.8 }),
 };
 

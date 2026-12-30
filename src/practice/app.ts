@@ -19,7 +19,7 @@ import { SUIT_WORDS } from './words';
 const HINTS_KEY = 'practiceHints';
 const BOTS_KEY = 'practiceBots';
 /** Milliseconds: long enough to follow, short enough not to drag. Tapping the table skips a wait. */
-const PACE = { card: 750, talk: 2000, bid: 2000, other: 1500, trick: 1600, settle: 1600, finale: 2200, deal: 1450 };
+const PACE = { card: 750, talk: 2000, bid: 2000, other: 1500, trick: 1600, settle: 1600, finale: 2200, deal: 1700 };
 
 /** Storage can be full or blocked (private browsing); the game should carry on without it. */
 const store = {

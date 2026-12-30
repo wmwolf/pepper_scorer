@@ -107,7 +107,7 @@
 @keyframes pt-pickup { from { opacity: 1; } to { opacity: 0; translate: var(--to); scale: .45; } }
 
 /* The deal: eight packets of three, a beat apart. Each player's cards show up as their packet lands. */
-.pt { --beat: .13s; --fly: .26s; }
+.pt { --beat: .16s; --fly: .38s; }
 .pt-deal > div { position: absolute; z-index: 2; display: flex; translate: -50% -50%; opacity: 0; pointer-events: none; animation: pt-deal var(--fly) ease-out calc(var(--n) * var(--beat)); }
 .pt-deal i { flex: none; width: 1.4rem; height: 1.95rem; margin-left: -.85rem; border-radius: .2rem; background: #1e40af; border: 1px solid #fff; transform-origin: 50% 100%; }
 .pt-deal i:first-child { margin-left: 0; }
