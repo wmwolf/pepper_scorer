@@ -11,7 +11,7 @@ import {
   act, defendersOf, handCode, nextDecision, partnerOf, startHand, viewFor, type Action, type Decision, type HandState,
 } from '@/sim/hand';
 import { PERSONALITIES } from '@/sim/personalities';
-import { STEADY, TUNED, callsBluff } from '@/sim/strategy';
+import { STEADY, TUNED, callsBluff, defend } from '@/sim/strategy';
 import { NOTHING, announce, hear, say, type Talk } from '@/sim/talk';
 
 const [C, S, H, N] = [0, 2, 3, 4];
@@ -159,13 +159,21 @@ describe('step-by-step hand', () => {
 });
 
 describe('negotiation', () => {
+  it('needs two stops to stay on a 4 or a 5, and asks with fewer', () => {
+    for (const trump of [H, N]) {
+      expect(defend(0, trump, 1.5, { us: 10, them: 10 }, TUNED)).toEqual({ choice: 'ask', tricks: 2 });
+      expect(defend(1, trump, 1.5, { us: 10, them: 10 }, TUNED)).toEqual({ choice: 'ask', tricks: 1 });
+      for (const level of [0, 1]) expect(defend(level, trump, 2, { us: 10, them: 10 }, TUNED)).toEqual({ choice: 'play' });
+    }
+  });
+
   it('has some bots stay after a refusal, so that refusing is never quite safe', () => {
     const [cautious, bold] = [0.15, 0.5].map(calls => ({ ...STEADY, calls }));
-    expect(callsBluff(0, 1.25, bold!)).toBe(0.5);
-    expect(callsBluff(0, 1.25, bold!)).toBeGreaterThan(callsBluff(0, 1.25, cautious!));
+    expect(callsBluff(0, 1.75, bold!)).toBe(0.5);
+    expect(callsBluff(0, 1.75, bold!)).toBeGreaterThan(callsBluff(0, 1.75, cautious!));
     expect(callsBluff(0, 0.5, bold!)).toBeLessThan(callsBluff(0, 1, bold!));
     expect(callsBluff(1, 1, bold!)).toBeLessThan(callsBluff(0, 1, bold!)); // it costs more on a 5
-    expect(callsBluff(0, 1.25, STEADY)).toBe(0); // hints and the award simulator
+    expect(callsBluff(0, 1.75, STEADY)).toBe(0); // hints and the award simulator
 
     /** How often a team of these is refused for the last time, and stays. */
     const stays = (calls: number): number => {

@@ -47,8 +47,8 @@ export type SkillName = keyof typeof SKILLS;
 export const STYLES = {
   balanced: { label: 'Balanced', about: 'even-tempered', traits: 'steady', calls: 0.3 },
   cautious: { label: 'Cautious', about: 'cautious', traits: 'cautious', calls: 0.15 },
-  aggressive: { label: 'Aggressive', about: 'aggressive', traits: 'bold', calls: 0.5 },
-  stubborn: { label: 'Stubborn', about: 'stubborn', traits: 'stubborn', calls: 0.5 },
+  aggressive: { label: 'Aggressive', about: 'aggressive', traits: 'bold', calls: 0.4 },
+  stubborn: { label: 'Stubborn', about: 'stubborn', traits: 'stubborn', calls: 0.4 },
   dreamer: { label: 'Moon chaser', about: 'moon-chasing', traits: 'moonshooter', calls: 0.3 },
   wildcard: { label: 'Wildcard', about: 'unpredictable', traits: null, calls: 0 },
 } satisfies Record<string, { label: string; about: string; traits: string | null; calls: number }>;

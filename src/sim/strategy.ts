@@ -261,7 +261,7 @@ export function playsAfterRefusal(level: number, combinedStops: number, score: S
 
 /** The chance of staying anyway, to keep the bidders honest: less with fewer stops, and half as often on a 5, where it costs more. */
 export const callsBluff = (level: number, combinedStops: number, p: Personality): number =>
-  p.calls * Math.min(1, combinedStops / 1.25) * (level === 0 ? 1 : 0.5);
+  p.calls * Math.min(1, combinedStops / 1.75) * (level === 0 ? 1 : 0.5);
 
 /** Round 0: thresholds as an experienced player might guess them. Kept as the yardstick for TUNED. */
 export const FIRST_GUESS: Strategy = {
@@ -287,10 +287,10 @@ export const TUNED: Strategy = {
   bidNoTrump: [4, 4.8, 5.9, 4.7, 5.45],
   overPartner: [-0.1, 0], overOpponent: [-0.2, -0.7], noTrumpEdge: 0.1, noBower: Infinity, sixNeedsRight: true, twoTrumps: 0.4,
   noTrumpSix: 5.5, suicideFive: 4, lastFive: [3.1, 2, 3, 3, 3.9, 3], suicideSix: [3.5, 4, 4.4, 4.7, 4.9],
-  stay: [1.5, 1.5, 1.5, 1.5, 1.5],
-  stayNoTrump: [1.5, 1.5, 2.5, 2.5, 2.5],
+  stay: [2, 2, 1.5, 1.5, 1.5],
+  stayNoTrump: [2, 2, 2.5, 2.5, 2.5],
   askTwo: 1, askOne: 0.5, askOneOnFive: 0.5,
-  stayRefused: [1.5, 1.5],
+  stayRefused: [2, 2],
   grantTwo: 4, grantOne: 4.25, grantOneOnFive: 4.25,
   moonLosers: 0.5, oneToWin: 1,
   useScore: true, desperation: 0.3, allOrNothing: 4.4,

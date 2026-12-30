@@ -6,6 +6,7 @@ import { rngFromHands } from '../lib/awardRng';
 import { isHandComplete } from '../lib/gameState';
 import { selectGameAwards } from '../lib/pepper-awards';
 import { generateStatisticsHTML, trackAwardData } from '../lib/statistics-util';
+import { pizzaHtml } from '../lib/support';
 import { partnerOf, seatAfter, teamOf } from '../sim/hand';
 import { btn, esc } from './render';
 import type { Session } from './session';
@@ -20,6 +21,9 @@ export function consolation(us: number, them: number): string {
   if (them - us <= 5) return 'So close. One hand would have done it.';
   return them - us >= 30 ? 'That one got away early.' : 'Better luck next time.';
 }
+
+/** After about one win in four. It goes by the hands, so opening the summary again doesn't change it. */
+export const asksForPizza = (hands: string[], won: boolean): boolean => won && rngFromHands(['pizza', ...hands])() < 0.25;
 
 export function finaleHtml(s: Session): string {
   const { players, teams } = s.game.state;
@@ -51,6 +55,7 @@ export function finaleHtml(s: Session): string {
     <div class="flex flex-wrap justify-center gap-2 mb-8">${btn('Play again', 'again')}${btn('Back to the table', 'close', '', 'plain')}${btn('Change the bots', 'setup', '', 'plain')}</div>
     ${awards.length ? `<h3 class="text-2xl font-semibold text-white mb-4">Game Awards</h3>
     <div class="grid grid-cols-1 md:grid-cols-3 gap-4 mb-6 text-left">${awards.map(generateAwardCardHTML).join('')}</div>` : ''}
+    ${asksForPizza(hands, won) ? `<div class="my-8">${pizzaHtml('Enjoying practice?')}</div>` : ''}
     <div class="text-left text-gray-800">
       <section class="bg-white rounded-lg shadow-sm p-4 sm:p-6">
         <h3 class="text-xl font-semibold text-gray-900 mb-2">The Players</h3>

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { seededRng } from '../../src/lib/awardRng';
 import { isHandComplete } from '../../src/lib/gameState';
-import { consolation, finaleHtml } from '../../src/practice/finale';
+import { asksForPizza, consolation, finaleHtml } from '../../src/practice/finale';
 import { hint } from '../../src/practice/hints';
 import { botMove, dealNext, myDecision, myView, newSession, restore, save, submit, type Session } from '../../src/practice/session';
 import { nextDecision, teamOf } from '../../src/sim/hand';
@@ -50,6 +50,17 @@ describe('the end of a practice game', () => {
     }
     expect(results.size).toBe(2);
   }, 30000);
+
+  it('asks for pizza after some wins, and never after a loss', () => {
+    const wins = Array.from({ length: 400 }, (_, i) => asksForPizza([`11${i}`, '224HP1'], true)).filter(Boolean).length;
+    expect(wins).toBeGreaterThan(70);
+    expect(wins).toBeLessThan(130);
+    expect(Array.from({ length: 50 }, (_, i) => asksForPizza([`11${i}`], false))).not.toContain(true);
+    for (const { s } of games) {
+      const won = s.game.getWinner() === teamOf(s.me);
+      expect(finaleHtml(s).includes('buymeacoffee')).toBe(asksForPizza(s.game.state.hands.filter(isHandComplete), won));
+    }
+  });
 
   it('leaves tricks out of a game that began before they were counted', () => {
     const old = JSON.parse(save(games[0]!.s));
