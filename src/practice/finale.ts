@@ -55,7 +55,7 @@ export function finaleHtml(s: Session): string {
     <div class="flex flex-wrap justify-center gap-2 mb-8">${btn('Play again', 'again')}${btn('Back to the table', 'close', '', 'plain')}${btn('Change the bots', 'setup', '', 'plain')}</div>
     ${awards.length ? `<h3 class="text-2xl font-semibold text-white mb-4">Game Awards</h3>
     <div class="grid grid-cols-1 md:grid-cols-3 gap-4 mb-6 text-left">${awards.map(generateAwardCardHTML).join('')}</div>` : ''}
-    ${asksForPizza(hands, won) ? `<div class="my-8">${pizzaHtml('Enjoying practice?')}</div>` : ''}
+    ${asksForPizza(hands, won) ? `<div class="my-8">${pizzaHtml('Winner buys the pizza!')}</div>` : ''}
     <div class="text-left text-gray-800">
       <section class="bg-white rounded-lg shadow-sm p-4 sm:p-6">
         <h3 class="text-xl font-semibold text-gray-900 mb-2">The Players</h3>
