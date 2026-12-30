@@ -242,11 +242,11 @@ Side stops are worth much less, because the bidder ruffs: about 0.36 tricks for 
 
 | Against | Play with | Otherwise |
 | :-- | --: | :-- |
-| 4 | 2 | 1 or more: ask for two, then one if refused, then fold. 0.5: ask for one, then fold. |
-| 5 | 2 | 0.5 or more: ask for one, fold if refused |
-| 6 | 1.5 (2.5 against no trump) | fold |
-| Moon | 1.5 (2.5 against no trump) | fold |
-| Double moon | 1.5 (2.5 against no trump) | fold |
+| 4 | 2 (1.75 against no trump) | 1 or more: ask for two, then one if refused, then fold. 0.5: ask for one, then fold. |
+| 5 | 2 (1.75 against no trump) | 0.5 or more: ask for one, fold if refused |
+| 6 | 1.5 (2 against no trump) | fold |
+| Moon | 1.5 (2.25 against no trump) | fold |
+| Double moon | 1.5 (2.25 against no trump) | fold |
 
 What staying gains over folding, without a sure stop in trump (at 10-10, about 850,000 hands):
 
@@ -256,6 +256,41 @@ What staying gains over folding, without a sure stop in trump (at 10-10, about 8
 | 1.5 | -0.5 | -0.5 | -1.6 | -1.3 | +2.1 | -1.5 |
 | 2 | +0.2 | +0.9 | -0.4 | +0.7 | +3.9 | +0.5 |
 | 2.5 | +0.7 | +1.7 | +0.6 | +2.0 | +5.6 | +1.5 |
+
+**Stops don't just add up** (Bill's question; `hear` and `combined` in `talk.ts`). What staying gains over folding, by who holds them:
+
+| No trump | 4 | 5 | 6 |
+| :-- | --: | --: | --: |
+| 1 | -1.2 | -2.3 | -3.2 |
+| 2, split | +0.9 | +0.8 | +1.6 |
+| 2 in one hand | +0.9 | +0.5 | -0.4 |
+| 3, split | +3.6 | +4.4 | +3.8 |
+| 3 in one hand | +4.4 | +3.6 | +2.5 |
+
+A third stop is worth as much as a second, but what they are matters more than how many. Staying on a 5 in no trump:
+
+| Stops | One hand | Split |
+| :-- | --: | --: |
+| Ace / guarded king | -2.6 / -2.2 | |
+| Two aces | +2.3 | +2.1 |
+| Ace and king | -0.9 | -0.6 |
+| Two kings | -1.0 | +0.2 |
+| Two aces and a king | +5.2 | +3.4 to +4.7 |
+| Ace and two kings | +0.9 | +1.3 to +1.8 |
+| Three kings | -1.5 | +3.2 |
+
+Aces multiply, wherever they are. Kings crowd: each needs a guard, and their owner can't keep them all while the bidder runs
+a suit. Nobody says which they have, so partner's stops after the first count a quarter less (`hear`), and whoever decides
+counts their own as 1 for an ace, 0.7 for a king and 0.5 for each king after that (`ownStops`).
+
+| Side stops, against a suit | 4, nothing in trump | 4, one long on | 5, nothing in trump | 5, one long on |
+| --: | --: | --: | --: | --: |
+| 2 | -1.2 | -0.5 | -2.7 | -1.2 |
+| 3 | -0.5 | +0.3 | -1.9 | +0.2 |
+| 4 | 0.0 | +0.8 | -1.2 | +1.2 |
+| 5 | +0.1 | +1.0 | -0.8 | +1.6 |
+
+More side stops keep helping less and less (a square root fits best), and alone they never pay on a 5 and break even at best on a 4, so without a hope in trump they count for 1.75 at most.
 
 Bidders grant two tricks when their final hand is worth 4 or less, and one trick at 4.25 or less.
 
@@ -295,6 +330,7 @@ swapped. Each round's win rate is against the round before, so they don't add up
 | 14 | Card play, from Bill's description of his own (below) | New leads, trumping in low, guarding only live stops | 51.5% |
 | 15 | Moons with losers; late scores treated all alike (Bill's catches) | "Near the end of the game", above | 50.5% (51.1% from late scores) |
 | 16 | Defenders stayed and went set too often (Bill's catch) | Stay on a 4 or 5 with 2 stops, not 1.5 | 51.3% |
+| 17 | Stops were simply added up (Bill's question) | Crowded stops count less, my own kings less than aces; side stops alone aren't enough | 50.3% (two steps of 0.1 and 0.2) |
 
 The result beats the round 0 guess in **about two games out of three**. Further single changes to the
 thresholds all came out neutral (within 0.3 points) or worse.

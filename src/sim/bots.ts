@@ -8,7 +8,7 @@ import {
   asksAgain, bestTrump, callsBluff, chooseBid, defend, facingDefeat, grants, jitter, playsAfterRefusal,
   STEADY, TUNED, type Personality, type Standing, type Strategy,
 } from './strategy';
-import { announce, hear } from './talk';
+import { announce, combined, hear, ownStops } from './talk';
 
 export interface Bot {
   strategy: Strategy;
@@ -143,5 +143,7 @@ export function decide(
   }
 }
 
-/** The defenders' stops as announced, added up. */
-export const heardStops = (v: SeatView): number => v.talk.reduce((sum, t) => sum + hear(t.talk, v.trump!), 0);
+/** The defenders' stops, added up: partner's as announced, and in no trump mine as I see them. */
+export const heardStops = (v: SeatView): number => (v.trump === NO_TRUMP
+  ? v.talk.reduce((sum, t) => sum + (t.seat === v.seat ? ownStops(v.hand) : hear(t.talk, NO_TRUMP)), 0)
+  : combined(v.talk.map(t => t.talk), v.trump!));

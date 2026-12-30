@@ -288,7 +288,7 @@ export const TUNED: Strategy = {
   overPartner: [-0.1, 0], overOpponent: [-0.2, -0.7], noTrumpEdge: 0.1, noBower: Infinity, sixNeedsRight: true, twoTrumps: 0.4,
   noTrumpSix: 5.5, suicideFive: 4, lastFive: [3.1, 2, 3, 3, 3.9, 3], suicideSix: [3.5, 4, 4.4, 4.7, 4.9],
   stay: [2, 2, 1.5, 1.5, 1.5],
-  stayNoTrump: [2, 2, 2.5, 2.5, 2.5],
+  stayNoTrump: [1.75, 1.75, 2, 2.25, 2.25],
   askTwo: 1, askOne: 0.5, askOneOnFive: 0.5,
   stayRefused: [2, 2],
   grantTwo: 4, grantOne: 4.25, grantOneOnFive: 4.25,
