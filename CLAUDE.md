@@ -68,6 +68,8 @@ One person against three bots. Local only: never import Firebase or `game.ts` he
 - A hint's reason must be true of the position; `tests/unit/practice.test.ts` plays whole games on hints alone.
 - `table.ts` is who the bots are: skill (judgement, memory, card play) and style (a `PERSONALITIES` entry; a wildcard
   redraws every hand, kept in `session.moods`). Changing the session's shape means bumping `VERSION`.
+- Bots here sometimes stay after being refused a free trick (`calls` in `table.ts`), on purpose, so refusing has a risk. Hints never
+  suggest it, and the review calls it a gamble, not a mistake.
 - My cards stay face down (`cardsDown`) until my turn to bid, so the bidding gets watched. `settling` in `app.ts` is the pause
   between a bot's bid or trump call and my next question. `hand.bidder` is only the high bidder until bidding ends.
 - Card hints use the solver, except when the bidder leads with no sure winner (`leadWithoutWinner`): it undervalues luring trumps out.

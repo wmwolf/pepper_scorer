@@ -28,14 +28,16 @@ export interface Screen {
   confirmingNew: boolean;
   /** A bot has just called trump, or bid with my turn next: a moment to take it in. */
   settling: boolean;
+  /** The cards are going round. */
+  dealing: boolean;
   /** I looked at my cards before my turn to bid. */
   peeked: boolean;
   /** The finished hand's review, once there is one. */
   review: Review | null;
   /** The "..." menu is open, or "This looks wrong" was tapped in it: copied, or the text to copy by hand if the browser wouldn't. */
   report: 'menu' | 'copied' | { text: string } | null;
-  /** What the last draw changed, for effects that play once: a trick picked up, or a hand finished. */
-  just: 'trick' | 'hand' | null;
+  /** What the last draw changed, for effects that play once: the cards dealt, a trick picked up, or a hand finished. */
+  just: 'deal' | 'trick' | 'hand' | null;
   /** The seat that has just acted, so what it said can catch the eye. */
   moved: number | null;
 }
@@ -116,30 +118,45 @@ export const btn = (text: string, action: string, arg: string | number = '', cls
 const stillBidding = (h: HandState): boolean => nextDecision(h)?.kind === 'bid';
 
 /** Dealer, and what the winning bidder is playing: "5 (heart)". */
-export function chips(s: Session, seat: number, h: HandState = s.hand): string {
+export function chips(s: Session, seat: number, h: HandState = s.hand, dealing = false): string {
   const dealer = h.dealer === seat ? '<span class="pt-dealer">Dealer</span>' : '';
-  if (h.bidder !== seat || stillBidding(h)) return dealer;
+  if (dealing || h.bidder !== seat || stillBidding(h)) return dealer;
   const bid = ['4', '5', '6', 'Moon', 'Double'][h.level];
   const words = `Bid ${BID_WORDS[h.level]}${h.trump === null ? '' : `, ${TRUMP_WORDS[h.trump]}`}`;
   const suit = h.trump === null ? '' : h.trump === NO_TRUMP ? 'NT' : suitSvg(h.trump);
   return `${dealer}<span class="pt-chip ${h.trump !== null && h.trump !== NO_TRUMP && isRed(h.trump) ? 'red' : ''}" role="img" aria-label="${words}" title="${words}">${bid}${suit && ` ${suit}`}</span>`;
 }
 
+/** Where a seat is on the screen. */
+const sideOf = (s: Session, seat: number): string => ['bottom', 'left', 'top', 'right'][(seat - s.me + 4) % 4];
+
+/** Marks cards that are being dealt, with the seat's turn in the deal: 0 on the dealer's left, 3 for the dealer. */
+const dealtAt = (s: Session, screen: Screen, seat: number): string =>
+  (screen.just === 'deal' ? ` data-dealt style="--turn: ${(seat - s.hand.dealer + 3) % 4}"` : '');
+
+/** The deal: three cards to each player, twice round, from the dealer's left. */
+function dealHtml(s: Session, screen: Screen): string {
+  if (screen.just !== 'deal') return '';
+  const { dealer } = s.hand;
+  return `<div class="pt-deal from-${sideOf(s, dealer)}" aria-hidden="true">${Array.from({ length: 8 }, (_, i) =>
+    `<div class="to-${sideOf(s, seatAfter(dealer, 1 + i % 4))}" style="--n: ${i}"><i></i><i></i><i></i></div>`).join('')}</div>`;
+}
+
 function seatHtml(s: Session, screen: Screen, seat: number, where: 'left' | 'top' | 'right', turn: number | null): string {
   const h = s.hand;
-  const said = saying(h)[seat];
+  const said = screen.dealing ? undefined : saying(h)[seat];
   const partnerSitsOut = h.play === true && h.bidder > 0 && seat === partnerOf(h.bidder) && turn !== seat && nextDecision(h)?.kind === 'card';
   const open = seat === h.bidder ? partnerCards(s) : null;
   const cards = open
     ? `<div class="pt-open">${sortHand(open, h.trump).map(c => cardHtml(c, h.trump, 'small')).join('')}</div>`
     : partnerSitsOut ? '<div class="pt-backs" aria-hidden="true"></div>'
-      : `<div class="pt-backs" role="img" aria-label="${plural(h.hands[seat - 1].length, 'card')}">${'<i></i>'.repeat(h.hands[seat - 1].length)}</div>`;
+      : `<div class="pt-backs"${dealtAt(s, screen, seat)} role="img" aria-label="${plural(h.hands[seat - 1].length, 'card')}">${'<i></i>'.repeat(h.hands[seat - 1].length)}</div>`;
   const thinking = turn === seat && nextDecision(h)?.kind !== 'card';
   const speech = said ? `<span class="${said.quiet ? 'quiet' : ''} ${screen.moved === seat ? 'fresh' : ''} ${said.text === 'Sayonara!' ? 'loud' : ''}">${esc(said.text)}</span>`
     : thinking ? '<span class="pt-dots" aria-hidden="true"><i></i><i></i><i></i></span>'
     : partnerSitsOut ? '<span class="quiet">Sitting out</span>' : '';
   return `<div class="pt-seat ${where} ${turn === seat ? 'turn' : ''} ${partnerSitsOut ? 'out' : ''}">
-    <div class="pt-who"><span class="pt-name">${nameOf(s, seat)}</span>${chips(s, seat)}</div>
+    <div class="pt-who"><span class="pt-name">${nameOf(s, seat)}</span>${chips(s, seat, s.hand, screen.dealing)}</div>
     ${cards}${open ? '' : `<div class="pt-said">${speech}</div>`}</div>`;
 }
 
@@ -163,8 +180,8 @@ function recapHtml(s: Session, screen: Screen): string {
 function tableHtml(s: Session, screen: Screen): string {
   const h = s.hand;
   const d = nextDecision(h);
-  const turn = screen.holding || screen.settling || !d ? null : d.seat;
-  const where = (seat: number) => ['bottom', 'left', 'top', 'right'][(seat - s.me + 4) % 4];
+  const turn = screen.dealing || screen.holding || screen.settling || !d ? null : d.seat;
+  const where = (seat: number) => sideOf(s, seat);
   const last = h.tricks[h.tricks.length - 1];
   const shown = h.trick.length > 0 ? h.trick : screen.holding && last ? last.cards : [];
   const winner = screen.holding && last ? last.winner : null;
@@ -177,18 +194,18 @@ function tableHtml(s: Session, screen: Screen): string {
   // The score card has the bid and trump; this has the high bid so far, then the tricks.
   const taken = h.tricks.filter(t => t.winner !== h.bidder).length;
   const won = h.tricks.length - taken;
-  const info = stillBidding(h) ? (h.bidder === 0 ? '<span>No bids yet</span>' : `<span>High bid <strong>${BID_WORDS[h.level]}</strong> (${nameOf(s, h.bidder)})</span>`)
+  const info = screen.dealing ? '' : stillBidding(h) ? (h.bidder === 0 ? '<span>No bids yet</span>' : `<span>High bid <strong>${BID_WORDS[h.level]}</strong> (${nameOf(s, h.bidder)})</span>`)
     : h.play && (d === null || d.kind === 'card') ? `<span>Bidder <strong>${won}</strong> · Defenders <strong>${taken}</strong></span>${pile(won, taken)}` : '';
-  const mine = saying(h)[s.me];
+  const mine = screen.dealing ? undefined : saying(h)[s.me];
   return `<div class="pt-table" data-do="skip">
     <div class="pt-info">${info}</div>
     ${seatHtml(s, screen, seatAfter(s.me, 1), 'left', turn)}
     ${seatHtml(s, screen, partnerOf(s.me), 'top', turn)}
     ${seatHtml(s, screen, seatAfter(s.me, 3), 'right', turn)}
     <div class="pt-trick">${trick}${pickedUp}</div>
-    <div class="pt-me ${turn === s.me ? 'turn' : ''}"><span class="pt-name">You</span>${chips(s, s.me)}${mine
+    <div class="pt-me ${turn === s.me ? 'turn' : ''}"><span class="pt-name">You</span>${chips(s, s.me, h, screen.dealing)}${mine
       ? `<span class="pt-said"><span class="${mine.quiet ? 'quiet' : ''}">${esc(mine.text)}</span></span>` : ''}</div>
-    ${d || screen.holding ? '' : recapHtml(s, screen)}
+    ${d || screen.holding ? '' : recapHtml(s, screen)}${dealHtml(s, screen)}
   </div>`;
 }
 
@@ -203,10 +220,10 @@ function nextHtml(s: Session): string {
 function handHtml(s: Session, screen: Screen): string {
   const h = s.hand;
   if (!nextDecision(h) && !screen.holding) return nextHtml(s);
-  if (!screen.peeked && (cardsDown(s) || (screen.settling && nextDecision(h)?.kind === 'bid'))) {
-    return `<button type="button" class="pt-hand down" data-do="peek" aria-label="Your cards are face down. Look now.">${'<span class="pc back"></span>'.repeat(6)}</button>`;
+  if (!screen.peeked && (screen.dealing || cardsDown(s) || (screen.settling && nextDecision(h)?.kind === 'bid'))) {
+    return `<button type="button" class="pt-hand down" data-do="peek" aria-label="Your cards are face down. Look now."${dealtAt(s, screen, s.me)}>${'<span class="pc back"></span>'.repeat(6)}</button>`;
   }
-  const d = screen.holding || screen.settling || onlyMove(s) ? null : myDecision(s);
+  const d = screen.dealing || screen.holding || screen.settling || onlyMove(s) ? null : myDecision(s);
   const view = myView(s);
   // Point out the card I was just given, until the tricks start.
   const gift = h.exchanged && h.tricks.length === 0 && h.trick.length === 0
@@ -353,6 +370,7 @@ function panelHtml(s: Session, screen: Screen): string {
       <div class="pt-acts">${btn('Start over', 'setup')}${btn('Keep playing', 'keep', '', 'plain')}</div>`;
   }
   if (!d && !screen.holding) return resultHtml(s, screen);
+  if (screen.dealing) return `<p class="pt-ask">${does(s, s.hand.dealer, 'deal')} the cards.</p>`;
   const mine = screen.holding || screen.settling || onlyMove(s) ? null : myDecision(s);
   if (mine) {
     return `${decisionHtml(s, mine, screen)}
@@ -387,8 +405,9 @@ function moreHtml({ report }: Screen): string {
 }
 
 /** The middle of the score card: who is bidding, then the bid and trump, worded and drawn as the scorer does. */
-function statusHtml(s: Session): string {
+function statusHtml(s: Session, screen: Screen): string {
   const h = s.hand;
+  if (screen.dealing) return `${nameOf(s, h.dealer)} ${h.dealer === s.me ? 'are' : 'is'} dealing`;
   const d = nextDecision(h);
   if (d?.kind === 'bid') return d.seat === s.me ? 'Your bid' : `${nameOf(s, d.seat)} is bidding`;
   if (h.bidder === 0) return 'Everyone passed';
@@ -432,7 +451,7 @@ export function gameHtml(s: Session, screen: Screen): string {
   return `<div class="pt">
     <div class="pt-bar">
       ${score(mine, 'us')}
-      <div class="pt-now"><p>Hand ${handNumber(s)}<span class="pt-dealt">: ${nameOf(s, s.hand.dealer)} ${s.hand.dealer === s.me ? 'are' : 'is'} dealer</span></p><p class="pt-status">${statusHtml(s)}</p></div>
+      <div class="pt-now"><p>Hand ${handNumber(s)}<span class="pt-dealt">: ${nameOf(s, s.hand.dealer)} ${s.hand.dealer === s.me ? 'are' : 'is'} dealer</span></p><p class="pt-status">${statusHtml(s, screen)}</p></div>
       ${score(1 - mine, 'them')}
     </div>
     ${screen.review?.open && !screen.confirmingNew ? reviewHtml(s, screen.review, moreHtml(screen)) : `<div class="pt-play">

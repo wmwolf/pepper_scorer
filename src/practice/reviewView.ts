@@ -52,10 +52,14 @@ const pointsMore = (j: Judged): string => {
 export const worstMistake = (r: Review): Judged | null => r.items
   .filter(j => j.verdict === 'mistake' && !j.followedHint && cost(j) >= MISTAKE).sort((a, b) => cost(b) - cost(a))[0] ?? null;
 
+/** A bot staying after a refusal, now and then on purpose, so that refusing isn't safe. Not a mistake. */
+const gamble = (j: Judged): boolean => j.mine.kind === 'refused' && j.mine.choice === 'play';
+
 /** What to make of a bot's choice. The hint speaks to whoever is choosing, so it's quoted: its "you" is the bot. */
 export function botVerdictText(j: Judged, name: string): string {
   const advice = `"${j.why}"`;
   if (j.verdict === 'same') return `A hint would have said the same: ${advice}`;
+  if (gamble(j)) return `A gamble, to keep the bidders honest: if nobody ever stayed, refusing would be safe on any hand. A hint would have said: ${advice}`;
   if (j.verdict === 'note') return `A hint would have said: ${advice}`;
   if (j.verdict === 'fine') {
     return cost(j) < -0.03 ? `This looks better than what a hint would have said: ${advice}` : `It makes little difference, but a hint would have said: ${advice}`;
@@ -109,7 +113,7 @@ function summary(s: Session, log: HandLog, r: Review, more: string): string {
   const waiting = r.items.length < r.total;
   const row = (j: Judged) => `<button type="button" class="pt-choice ${j.verdict}" data-do="step" data-arg="${j.at + 1}">
     <b aria-label="${MEANS[j.verdict]}">${MARK[j.verdict]}</b><span>${j.seat === s.me ? esc(label(j.mine, trump)) : `${nameOf(s, j.seat)} ${esc(lower(label(j.mine, trump)))}`}</span></button>`;
-  const botsBad = r.bots.filter(costly).sort((a, b) => cost(b) - cost(a));
+  const botsBad = r.bots.filter(j => costly(j) && !gamble(j)).sort((a, b) => cost(b) - cost(a));
   const bots = waiting || r.botsTotal === 0 ? '' : `<p class="pt-ask mt-2">${r.bots.length < r.botsTotal ? 'Looking over the bots’ choices…' : botsBad.length ? 'What the bots got wrong' : 'The bots made no mistakes that I can see'}</p>
       ${botsBad.map(j => `${row(j)}<p class="pt-why">${esc(botVerdictText(j, s.game.state.players[j.seat - 1]))}</p>`).join('')}`;
   const bad = r.items.filter(costly).sort((a, b) => cost(b) - cost(a));
@@ -149,7 +153,7 @@ function stepHtml(s: Session, log: HandLog, r: Review, step: number, more: strin
     <div class="pt-panel" aria-live="polite">${more}
       <div class="pt-acts pt-steps">${btn('Back', 'step', step - 1, 'plain', step === 0 ? 'disabled' : '')}<span>${step} of ${last}</span>${btn('Next', 'step', step + 1, '', step === last ? 'disabled' : '')}</div>
       <p class="pt-ask mt-2">${words}${won}</p>
-      ${j ? `<p class="${costly(j) ? 'pt-hint' : 'pt-sub mt-1'}">${esc(seat === s.me ? verdictText(j) : botVerdictText(j, s.game.state.players[seat - 1]))}</p>` : ''}
+      ${j ? `<p class="${costly(j) && !(seat !== s.me && gamble(j)) ? 'pt-hint' : 'pt-sub mt-1'}">${esc(seat === s.me ? verdictText(j) : botVerdictText(j, s.game.state.players[seat - 1]))}</p>` : ''}
       <div class="pt-acts">${btn('Summary', 'review', '', 'plain')}${btn('Done', 'review-close', '', 'plain')}</div>
     </div>`;
 }

@@ -99,12 +99,17 @@ export interface Personality {
   generosity: number;
   /** Will bid 4 on four trumps and a side ace without a bower: sound on average, but most people won't. */
   gambler: boolean;
+  /**
+   * How often they stay when refused a free trick on a 4, holding almost enough stops. It costs them points on
+   * average, but if they never did it, refusing would be safe on any hand.
+   */
+  calls: number;
   /** Standard deviation, in tricks, of misjudging a hand. */
   noise: number;
 }
 
 export const STEADY: Personality = {
-  name: 'steady', bidding: 0, moons: 0, noTrump: 0, spite: 0, defending: 0, generosity: 0, gambler: false, noise: 0,
+  name: 'steady', bidding: 0, moons: 0, noTrump: 0, spite: 0, defending: 0, generosity: 0, gambler: false, calls: 0, noise: 0,
 };
 
 /** Scores from one team's point of view. */
@@ -253,6 +258,10 @@ export function asksAgain(level: number, combinedStops: number, score: Standing,
 export function playsAfterRefusal(level: number, combinedStops: number, score: Standing, s: Strategy): boolean {
   return combinedStops >= s.stayRefused[level] || foldLoses(level, 0, score);
 }
+
+/** The chance of staying anyway, to keep the bidders honest: less with fewer stops, and half as often on a 5, where it costs more. */
+export const callsBluff = (level: number, combinedStops: number, p: Personality): number =>
+  p.calls * Math.min(1, combinedStops / 1.25) * (level === 0 ? 1 : 0.5);
 
 /** Round 0: thresholds as an experienced player might guess them. Kept as the yardstick for TUNED. */
 export const FIRST_GUESS: Strategy = {

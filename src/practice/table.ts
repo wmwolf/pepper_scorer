@@ -40,15 +40,18 @@ export const SKILLS = {
 } satisfies Record<string, Skill>;
 export type SkillName = keyof typeof SKILLS;
 
-/** `traits` names an entry in PERSONALITIES; the wildcard draws a new one every hand. */
+/**
+ * `traits` names an entry in PERSONALITIES; the wildcard draws a new one every hand. `calls` is how often they stay
+ * after being refused (see Personality). Only bots at this table do: hints and the award simulator never do.
+ */
 export const STYLES = {
-  balanced: { label: 'Balanced', about: 'even-tempered', traits: 'steady' },
-  cautious: { label: 'Cautious', about: 'cautious', traits: 'cautious' },
-  aggressive: { label: 'Aggressive', about: 'aggressive', traits: 'bold' },
-  stubborn: { label: 'Stubborn', about: 'stubborn', traits: 'stubborn' },
-  dreamer: { label: 'Moon chaser', about: 'moon-chasing', traits: 'moonshooter' },
-  wildcard: { label: 'Wildcard', about: 'unpredictable', traits: null },
-} satisfies Record<string, { label: string; about: string; traits: string | null }>;
+  balanced: { label: 'Balanced', about: 'even-tempered', traits: 'steady', calls: 0.3 },
+  cautious: { label: 'Cautious', about: 'cautious', traits: 'cautious', calls: 0.15 },
+  aggressive: { label: 'Aggressive', about: 'aggressive', traits: 'bold', calls: 0.5 },
+  stubborn: { label: 'Stubborn', about: 'stubborn', traits: 'stubborn', calls: 0.5 },
+  dreamer: { label: 'Moon chaser', about: 'moon-chasing', traits: 'moonshooter', calls: 0.3 },
+  wildcard: { label: 'Wildcard', about: 'unpredictable', traits: null, calls: 0 },
+} satisfies Record<string, { label: string; about: string; traits: string | null; calls: number }>;
 export type StyleName = keyof typeof STYLES;
 
 export interface Player { skill: SkillName; style: StyleName }
@@ -77,7 +80,7 @@ export const moodFor = (p: Player, rng: Rng): StyleName =>
 export function makeBot(p: Player, mood: StyleName, rng: Rng): Bot {
   const skill: Skill = SKILLS[p.skill];
   const traits = PERSONALITIES[STYLES[mood].traits ?? 'steady'];
-  return { strategy: skill.strategy, personality: { ...traits, noise: skill.noise, bidding: traits.bidding + skill.bidding }, cards: skill.cards(rng) };
+  return { strategy: skill.strategy, personality: { ...traits, calls: STYLES[mood].calls, noise: skill.noise, bidding: traits.bidding + skill.bidding }, cards: skill.cards(rng) };
 }
 
 /** "cautious expert" */
